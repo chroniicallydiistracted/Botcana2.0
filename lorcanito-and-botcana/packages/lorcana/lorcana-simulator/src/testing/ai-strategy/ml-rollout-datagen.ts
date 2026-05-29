@@ -135,7 +135,9 @@ export interface RolloutDatasetCounters {
   skippedSingleCandidateDecisions: number;
   skippedNoTrace: number;
   skippedNoActor: number;
-  skippedForcedCandidateMissing: number; // decision dropped: <2 candidates could be forced
+  /** Decision dropped because fewer than 2 candidates produced a *verified* forced value. */
+  skippedInsufficientVerifiedCandidates: number;
+  /** Subset of the above where at least one candidate's forced action missing/blocked/failed/mismatched. */
   skippedForcedCandidateFailed: number;
 }
 
@@ -266,9 +268,13 @@ function rolloutForcedCandidate(args: {
   maxSteps: number;
 }): ForcedRolloutOutcome {
   const { decisionState, cardsMaps, catalog, actorId, forcedStableKey, baseline, maxSteps } = args;
-  // Full authoritative snapshot; structuredClone makes a private, mutable copy so the rollout
-  // cannot leak state across candidates or mutate the main game. ctx.random is part of state,
-  // so the restore is exactly deterministic.
+  // Authoritative *state* snapshot WITHOUT the undoStack. Rollout simulation only steps the
+  // game forward via takeAutomatedActionForCurrentActor and never calls undo, so the undoStack
+  // is irrelevant to rollout determinism (`LorcanaServerAuthoritativeSnapshot.undoStack` is
+  // optional — see serialization.ts; we deliberately do not call getLorcanaServerAuthoritativeSnapshot
+  // to avoid cloning a growing undoStack per candidate). structuredClone makes a private,
+  // mutable copy so the rollout cannot leak state across candidates or mutate the main game;
+  // ctx.random is part of `state`, so the restore is exactly deterministic.
   const snapshot: LorcanaServerAuthoritativeSnapshot = {
     state: structuredClone(decisionState),
     cardsMaps,
@@ -337,10 +343,13 @@ function rolloutForcedCandidate(args: {
   }
 
   const winner = server.getWinner();
-  if (rolloutEnd === "completed" || winner) {
+  // Preserve step-cap exhaustion as its OWN ending (do not fold it into noWinner). The loop
+  // only breaks early for a winner ("completed"), a blocked engine state, or a repeated-state
+  // stall, so reaching here with the default means maxSteps was exhausted = "stepCap". A winner
+  // detected exactly at the cap boundary (the final step ended the game) is reclassified as
+  // completed; blocked / repeatedStateStop set by the loop are left intact.
+  if (winner && rolloutEnd !== "blocked" && rolloutEnd !== "repeatedStateStop") {
     rolloutEnd = "completed";
-  } else if (rolloutEnd === "stepCap") {
-    rolloutEnd = "noWinner";
   }
   const value = winner ? (winner === actorId ? 1 : -1) : 0;
   return { forcedStatus: "selected", rolloutEnd, value, server };
@@ -435,7 +444,7 @@ export function generateRolloutLabeledDataset(
     skippedSingleCandidateDecisions: 0,
     skippedNoTrace: 0,
     skippedNoActor: 0,
-    skippedForcedCandidateMissing: 0,
+    skippedInsufficientVerifiedCandidates: 0,
     skippedForcedCandidateFailed: 0,
   };
   const valueDist: Record<string, number> = { "-1": 0, "0": 0, "1": 0 };
@@ -592,10 +601,10 @@ export function generateRolloutLabeledDataset(
 
       // A decision needs >= 2 *verified* candidate values to define a contrast/advantage.
       if (valued.length < 2) {
+        counters.skippedInsufficientVerifiedCandidates += 1;
         if (forcedFailureInDecision) {
           counters.skippedForcedCandidateFailed += 1;
         }
-        counters.skippedForcedCandidateMissing += 1;
         continue;
       }
 
@@ -754,7 +763,7 @@ export function renderRolloutDatasetReport(result: GenerateRolloutDatasetResult)
   );
   lines.push(
     `- skipped: singleCandidate ${c.skippedSingleCandidateDecisions}, noTrace ${c.skippedNoTrace}, ` +
-      `noActor ${c.skippedNoActor}, forcedMissing ${c.skippedForcedCandidateMissing}, ` +
+      `noActor ${c.skippedNoActor}, insufficientVerified ${c.skippedInsufficientVerifiedCandidates}, ` +
       `forcedFailed ${c.skippedForcedCandidateFailed}`,
   );
   lines.push(`- avg candidates/decision: ${d.averageCandidatesPerDecision.toFixed(2)}`);

@@ -17,9 +17,10 @@ import {
 import { DECK_FIXTURES } from "../../lib/features/simulator-devtools/deck-fixtures/index.js";
 import {
   extractDiagnosticRates,
+  resolveEvalDiagnosticsConfig,
   runBalancedEvaluation,
   type BalancedEvaluationReport,
-  type DiagnosticGateConfig,
+  type DiagnosticRates,
 } from "./ml-evaluate.js";
 import type { DatasetDeckSpec } from "./ml-selfplay-datagen.js";
 
@@ -32,17 +33,23 @@ const outMd = process.env.OUTMD ?? join(tmpdir(), "lorcana-ml", "phase1", "eval.
 const artifactRoot = process.env.ARTIFACTS ?? join(tmpdir(), "lorcana-ml", "phase1", "eval-artifacts");
 const baseRankOverride = process.env.BASERANK ? Number(process.env.BASERANK) : undefined;
 
-// Diagnostic-regression gate: --diagnostic-baseline (DIAGNOSTIC_BASELINE path to a prior eval
-// JSON) → baseline mode; STRICT_DIAGNOSTICS=1 → absolute thresholds; otherwise off (smoke).
+// Diagnostic-regression gate. PROMOTION=1 marks an official run and REQUIRES enforcement:
+//   - DIAGNOSTIC_BASELINE=<prior eval JSON> → baseline mode (preferred for promotion), or
+//   - STRICT_DIAGNOSTICS=1 → absolute thresholds.
+// Smoke runs (no PROMOTION) default to "off". The resolver throws if PROMOTION lacks both.
 const diagnosticBaselinePath = process.env.DIAGNOSTIC_BASELINE;
 const strictDiagnostics = process.env.STRICT_DIAGNOSTICS === "1";
-let diagnostics: DiagnosticGateConfig = { mode: "off" };
+const promotion = process.env.PROMOTION === "1";
+let baselineRates: DiagnosticRates | undefined;
 if (diagnosticBaselinePath) {
   const prior = JSON.parse(readFileSync(diagnosticBaselinePath, "utf8")) as BalancedEvaluationReport;
-  diagnostics = { mode: "baseline", baseline: extractDiagnosticRates(prior) };
-} else if (strictDiagnostics) {
-  diagnostics = { mode: "absolute" };
+  baselineRates = extractDiagnosticRates(prior);
 }
+const diagnostics = resolveEvalDiagnosticsConfig({
+  promotion,
+  strictDiagnostics,
+  ...(baselineRates ? { baseline: baselineRates } : {}),
+});
 
 const weightsFile = parseLinearPolicyWeightsFile(
   JSON.parse(readFileSync(weightsPath, "utf8")),
@@ -62,7 +69,8 @@ const decks: DatasetDeckSpec[] = DECK_FIXTURES.slice(0, Math.max(2, deckCount)).
 // eslint-disable-next-line no-console
 console.log(
   `[eval] weights=${weightsPath} decks=${decks.length} repeats=${repeatsPerCell} ` +
-    `baseRank=${baseRankOverride ?? weightsFile.baseRankWeight ?? 0}`,
+    `baseRank=${baseRankOverride ?? weightsFile.baseRankWeight ?? 0} ` +
+    `promotion=${promotion} diagnostics=${diagnostics.mode}`,
 );
 
 const report = runBalancedEvaluation({

@@ -157,6 +157,32 @@ export function extractDiagnosticRates(report: BalancedEvaluationReport): Diagno
   return report.diagnosticRates;
 }
 
+/**
+ * Resolve the diagnostic-gate config from CLI flags. In `promotion` mode an official run MUST
+ * enforce diagnostics: it requires either a baseline (baseline mode) or strict (absolute mode),
+ * and throws otherwise so a Phase-3 promotion eval can never silently skip diagnostics. Smoke
+ * runs (promotion=false) default to "off".
+ */
+export function resolveEvalDiagnosticsConfig(args: {
+  promotion: boolean;
+  strictDiagnostics: boolean;
+  baseline?: DiagnosticRates;
+}): DiagnosticGateConfig {
+  if (args.baseline) {
+    return { mode: "baseline", baseline: args.baseline };
+  }
+  if (args.strictDiagnostics) {
+    return { mode: "absolute" };
+  }
+  if (args.promotion) {
+    throw new Error(
+      "PROMOTION=1 requires diagnostic enforcement: set DIAGNOSTIC_BASELINE=<baseline-eval.json> " +
+        "or STRICT_DIAGNOSTICS=1. Refusing to run an official promotion eval with diagnostics off.",
+    );
+  }
+  return { mode: "off" };
+}
+
 function buildBalancedSchedule(
   decks: DatasetDeckSpec[],
   repeatsPerCell: number,

@@ -219,8 +219,10 @@ Why this is fastest *and* strongest while preserving parity:
      (7,442 records / 100 games). Trained REINFORCE-style (`--baseline-mode mean`).
      **Gate: 4.2% win (24-game screen) → FAIL.** Game-level reward is still the wrong signal —
      confirms the Phase-1 diagnosis rather than fixing it.
-  2. **1-ply rollout labeling** (`ai-strategy/ml-rollout-datagen.ts`): snapshot the live state
-     (`getLorcanaServerAuthoritativeSnapshot`), force each top-N candidate, roll out to the end
+  2. **1-ply rollout labeling** (`ai-strategy/ml-rollout-datagen.ts`): snapshot the decision
+     state as an authoritative **state-only** `LorcanaServerAuthoritativeSnapshot` (`{state,
+     cardsMaps}`, no undoStack — rollouts never undo) and restore it with
+     `loadLorcanaServerAuthoritativeSnapshot`, force each top-N candidate, roll out to the end
      with the baseline on both sides; label = argmax-value candidate, advantage =
      value(best) − mean(value). Deterministic (one rollout = exact baseline-continuation
      outcome). Trained `--baseline-mode none`.
@@ -257,10 +259,13 @@ Why this is fastest *and* strongest while preserving parity:
   are missing/blocked/failed/mismatched are counted and dropped, never valued. Smoke proof
   (4 games): attempted 44 / selected 44 / **missing 0 / mismatch 0 / failed 0 → integrity
   CLEAN**.
-- **Snapshot/restore:** uses the typed `LorcanaServerAuthoritativeSnapshot` +
-  `loadLorcanaServerAuthoritativeSnapshot` (no `as never`); each candidate restores a private
-  `structuredClone`, so no cross-candidate leakage and `ctx.random` determinism holds. Proven
-  by a same-seed test asserting identical per-candidate values run-to-run.
+- **Snapshot/restore:** builds a typed **state-only** `LorcanaServerAuthoritativeSnapshot`
+  (`{state, cardsMaps}`, no `undoStack` — rollouts only step forward, never undo; the field is
+  optional in `serialization.ts`) and restores it with `loadLorcanaServerAuthoritativeSnapshot`
+  (no `as never`). It deliberately does *not* call `getLorcanaServerAuthoritativeSnapshot`, to
+  avoid cloning a growing undoStack per candidate. Each candidate restores a private
+  `structuredClone`, so no cross-candidate leakage and `ctx.random` determinism holds. Proven by
+  a same-seed test asserting identical per-candidate values run-to-run.
 - **Diagnostics:** metadata now carries forced-candidate + rollout-end counters and label-quality
   distributions (value/advantage/family/seat/turn-bucket), plus a `*.report.md` shard report and
   a per-decision `*.diag.jsonl` sidecar.
@@ -276,7 +281,33 @@ Why this is fastest *and* strongest while preserving parity:
   selected-family distribution in metrics.
 - **Proof:** engine ML 19 + automation 82 + sim ml-rollout 5 + ml-phase1 6 + ml-strategy-smoke 3
   all pass; engine `tsc` 0 errors; svelte-check clean for ML files.
-- **Phase 3 readiness: GO.** Parallel rollout workers are now safe to build.
+
+**Phase 1.5c — Final pre-Phase-3 cleanup (completed).** Resolved the remaining caveats:
+- **`rolloutStepCap` is now counted separately.** Step-cap exhaustion is no longer folded into
+  `noWinner`; a winner found exactly at the cap boundary is reclassified `completed`,
+  blocked/repeatedStateStop are preserved. Proven by a `rolloutMaxSteps: 2` test asserting
+  `rolloutStepCap > 0` and a `*.diag.jsonl` candidate with `rolloutEnd: "stepCap"`.
+- **Ambiguous counter renamed:** decision-level `<2 verified values` now increments
+  `skippedInsufficientVerifiedCandidates` (the old `skippedForcedCandidateMissing` is removed);
+  candidate-level forced-status counters (missing/mismatch/failed) remain separate.
+- **Snapshot docs reconciled:** the doc no longer claims `getLorcanaServerAuthoritativeSnapshot`
+  is used; the code is documented as a state-only authoritative snapshot (no undoStack), with a
+  source-grounded justification.
+- **Trainer docs:** `train_policy.py` clearly documents the two `reward` provenances
+  (game-outcome → `--baseline-mode mean`; rollout advantage → `--baseline-mode none`) and the
+  official Phase-3 command (`--baseline-mode none`, multi-shard `--data`, real `--min-records`).
+- **Official promotion eval cannot skip diagnostics:** `PROMOTION=1` requires either
+  `DIAGNOSTIC_BASELINE=<baseline-mirror-eval.json>` or `STRICT_DIAGNOSTICS=1`, else the eval CLI
+  fails fast (`resolveEvalDiagnosticsConfig`, unit-tested). Smoke runs still default to off.
+- **Official Phase 3 promotion command:**
+  ```
+  PROMOTION=1 DIAGNOSTIC_BASELINE=<baseline-mirror-eval.json> \
+    WEIGHTS=weights.json DECKS=4 REPEATS=7 \
+    bun src/testing/ai-strategy/ml-eval-cli.ts
+  ```
+- **Phase 3A readiness: GO.** Parallel rollout-worker development is now safe to begin (each
+  worker runs one `SHARD_INDEX/SHARD_COUNT`; aggregate JSONL shards; train `--baseline-mode none`;
+  promote only through the diagnostics-enforced gate).
 
 **Phase 2 — Neural policy/value + ONNX inference**
 - Board encoder off `LorcanaProjectedBoardView` (Finding 4) → per-candidate MLP scorer +

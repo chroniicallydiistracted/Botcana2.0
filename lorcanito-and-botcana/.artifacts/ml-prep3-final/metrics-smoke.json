@@ -1,0 +1,153 @@
+{
+  "accuracy": {
+    "trainTop1": 0.8,
+    "trainTop3": 1.0,
+    "valTop1": 1.0,
+    "valTop3": 1.0
+  },
+  "allowSmallData": true,
+  "candidates": 16,
+  "config": {
+    "baseRankWeight": 0.5,
+    "baselineMode": "none",
+    "epochs": 200,
+    "l2": 0.001,
+    "lr": 0.05,
+    "seed": 7,
+    "valFraction": 0.2
+  },
+  "decisions": {
+    "all": 6,
+    "train": 5,
+    "val": 1
+  },
+  "featureCount": 77,
+  "loss": {
+    "train": 0.9296195693563621,
+    "val": 0.03534495222476003
+  },
+  "minRecords": 200,
+  "nonZeroFeatureCount": 13,
+  "records": {
+    "invalid": 0,
+    "loaded": 6,
+    "trainSkipped": 0,
+    "valid": 6
+  },
+  "rewardDistribution": {
+    "-1": 0,
+    "0": 0,
+    "1": 2,
+    "other": 4
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1",
+  "selectedFamilyDistribution": {
+    "alterHand": 4,
+    "chooseWhoGoesFirst": 2
+  },
+  "shards": [
+    ".artifacts/ml-prep3-final/rollout-smoke.jsonl"
+  ],
+  "weightSummary": {
+    "topNegative": [
+      [
+        "h:planOrder",
+        -1.467734885143062
+      ],
+      [
+        "axis:mulligan",
+        -0.16513917910961734
+      ],
+      [
+        "csrc:card-profile",
+        -0.16513917910961734
+      ],
+      [
+        "csrc:opening",
+        -0.1330854103018777
+      ],
+      [
+        "family:chooseWhoGoesFirst",
+        -7.794711383855371e-07
+      ],
+      [
+        "hp:selfFirst",
+        -7.794711383855371e-07
+      ],
+      [
+        "family:activateAbility",
+        0.0
+      ],
+      [
+        "family:challenge",
+        0.0
+      ],
+      [
+        "family:moveCharacterToLocation",
+        0.0
+      ],
+      [
+        "family:playCard",
+        0.0
+      ],
+      [
+        "family:putCardIntoInkwell",
+        0.0
+      ],
+      [
+        "family:quest",
+        0.0
+      ]
+    ],
+    "topPositive": [
+      [
+        "h:selfFirst",
+        3.56625484654899
+      ],
+      [
+        "csrc:generic",
+        0.07705184875763588
+      ],
+      [
+        "axis:none",
+        0.016476953784768933
+      ],
+      [
+        "hp:familyOrder",
+        4.853766430790587e-07
+      ],
+      [
+        "hp:planOrder",
+        4.851591635190559e-07
+      ],
+      [
+        "h:familyOrder",
+        4.851591635190559e-07
+      ],
+      [
+        "family:alterHand",
+        4.851591635190559e-07
+      ],
+      [
+        "hp:smallHandAllPlayable",
+        0.0
+      ],
+      [
+        "hp:resolveComplexity",
+        0.0
+      ],
+      [
+        "hp:resolveBenefitScore",
+        0.0
+      ],
+      [
+        "hp:replacementExpectation",
+        0.0
+      ],
+      [
+        "hp:questLore",
+        0.0
+      ]
+    ]
+  }
+}

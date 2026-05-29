@@ -56,6 +56,9 @@ describe("Phase 1.5 hardening — forced-candidate rollout correctness", () => {
     const meta = JSON.parse(readFileSync(result.metadataPath, "utf8"));
     expect(meta.counters.forcedCandidateAttempted).toBe(result.counters.forcedCandidateAttempted);
     expect(meta.distributions).toBeDefined();
+    // Renamed (unambiguous) decision-level skip counter is present; old name is gone.
+    expect(meta.counters).toHaveProperty("skippedInsufficientVerifiedCandidates");
+    expect(meta.counters).not.toHaveProperty("skippedForcedCandidateMissing");
 
     // Every emitted candidate must be a verified ("selected") forced rollout, and the
     // `selected` label must be the max-value candidate.
@@ -99,6 +102,36 @@ describe("Phase 1.5 hardening — forced-candidate rollout correctness", () => {
       rb.map((r) => r.candidates.map((c) => c.value)),
     );
   }, 240_000);
+});
+
+describe("Phase 1.5 hardening — step-cap vs no-winner accounting", () => {
+  it("counts step-cap exhaustion separately (not absorbed into noWinner)", () => {
+    const outputPath = join(ROOT, "stepcap.jsonl");
+    const result = generateRolloutLabeledDataset({
+      decks,
+      teacher: deckAwareLoreRaceAutomatedActionStrategy,
+      teacherId: "deck-aware-lore-race",
+      games: 1,
+      seedPrefix: "rollout-stepcap",
+      outputPath,
+      candidatesPerDecision: 2,
+      maxLabelsPerGame: 4,
+      labelProbability: 1,
+      rolloutMaxSteps: 2, // far too few steps to ever reach a winner from an early decision
+    });
+
+    // The whole point: step-cap is now observable.
+    expect(result.counters.forcedCandidateSelected).toBeGreaterThan(0);
+    expect(result.counters.rolloutStepCap).toBeGreaterThan(0);
+    // Step-cap cases must NOT be silently relabeled as completed.
+    expect(result.counters.rolloutCompleted).toBe(0);
+    // The sidecar records the per-candidate rollout ending.
+    const diagLines = readFileSync(result.diagnosticsPath, "utf8").trim().split("\n").filter(Boolean);
+    const endings = diagLines
+      .flatMap((line) => JSON.parse(line).candidates as Array<{ rolloutEnd?: string }>)
+      .map((c) => c.rolloutEnd);
+    expect(endings.some((e) => e === "stepCap")).toBe(true);
+  }, 120_000);
 });
 
 describe("Phase 1.5 hardening — deterministic sharding", () => {

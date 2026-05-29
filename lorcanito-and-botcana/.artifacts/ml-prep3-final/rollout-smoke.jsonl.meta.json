@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "lorcana-rollout-dataset-v2",
+  "seedPrefix": "prep3f-smoke",
+  "deckIds": [
+    "steel-sapphire-midrange",
+    "steel-sapphire-aggressive"
+  ],
+  "candidatesPerDecision": 3,
+  "maxLabelsPerGame": 4,
+  "labelProbability": 1,
+  "rolloutMaxSteps": 400,
+  "mainSearchCaps": {
+    "choiceIndices": 16,
+    "singerCombinations": 32,
+    "targetCombinationsPerFamily": 48,
+    "targetPool": 16
+  },
+  "rolloutSearchCaps": {
+    "choiceIndices": 8,
+    "singerCombinations": 16,
+    "targetCombinationsPerFamily": 16,
+    "targetPool": 8
+  },
+  "outputPath": "/home/andre/Botcana2.0/lorcanito-and-botcana/.artifacts/ml-prep3-final/rollout-smoke.jsonl",
+  "metadataPath": "/home/andre/Botcana2.0/lorcanito-and-botcana/.artifacts/ml-prep3-final/rollout-smoke.jsonl.meta.json",
+  "diagnosticsPath": "/home/andre/Botcana2.0/lorcanito-and-botcana/.artifacts/ml-prep3-final/rollout-smoke.jsonl.diag.jsonl",
+  "teacherId": "deck-aware-lore-race",
+  "gamesPlayed": 4,
+  "gameIndexes": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "seeds": [
+    "prep3f-smoke:0",
+    "prep3f-smoke:1",
+    "prep3f-smoke:2",
+    "prep3f-smoke:3"
+  ],
+  "matchIds": [
+    "prep3f-smoke-0-steel-sapphire-midrange-vs-steel-sapphire-midrange",
+    "prep3f-smoke-1-steel-sapphire-midrange-vs-steel-sapphire-aggressive",
+    "prep3f-smoke-2-steel-sapphire-aggressive-vs-steel-sapphire-midrange",
+    "prep3f-smoke-3-steel-sapphire-aggressive-vs-steel-sapphire-aggressive"
+  ],
+  "shardIndex": 0,
+  "shardCount": 1,
+  "gameStart": 0,
+  "gameStride": 1,
+  "totalRecords": 6,
+  "totalRollouts": 44,
+  "recordsPerGame": 1.5,
+  "completionRate": 1,
+  "elapsedSeconds": 157.316628049,
+  "gamesPerSecond": 0.025426428532107265,
+  "rolloutsPerSecond": 0.27969071385317995,
+  "counters": {
+    "forcedCandidateAttempted": 44,
+    "forcedCandidateSelected": 44,
+    "forcedCandidateMissing": 0,
+    "forcedCandidateExecutionFailed": 0,
+    "forcedCandidateBlocked": 0,
+    "forcedCandidateMismatch": 0,
+    "rolloutCompleted": 44,
+    "rolloutNoWinner": 0,
+    "rolloutStepCap": 0,
+    "rolloutBlocked": 0,
+    "rolloutRepeatedStateStop": 0,
+    "eligibleDecisions": 16,
+    "sampledDecisions": 16,
+    "emittedRecords": 6,
+    "noContrastDecisions": 10,
+    "skippedSingleCandidateDecisions": 0,
+    "skippedNoTrace": 0,
+    "skippedNoActor": 0,
+    "skippedInsufficientVerifiedCandidates": 0,
+    "skippedForcedCandidateFailed": 0
+  },
+  "distributions": {
+    "averageCandidatesPerDecision": 2.75,
+    "averageRolloutsPerRecord": 2.6666666666666665,
+    "valueDistributionByCandidate": {
+      "0": 0,
+      "1": 28,
+      "-1": 16
+    },
+    "advantageDistribution": {
+      "(1.0,2.0]": 4,
+      "(0.67,1.0]": 2
+    },
+    "selectedFamilyDistribution": {
+      "alterHand": 4,
+      "chooseWhoGoesFirst": 2
+    },
+    "candidateFamilyDistribution": {
+      "chooseWhoGoesFirst": 8,
+      "alterHand": 24,
+      "putCardIntoInkwell": 12
+    },
+    "recordsByDeckPair": {
+      "steel-sapphire-midrange__vs__steel-sapphire-midrange": 2,
+      "steel-sapphire-midrange__vs__steel-sapphire-aggressive": 1,
+      "steel-sapphire-aggressive__vs__steel-sapphire-midrange": 2,
+      "steel-sapphire-aggressive__vs__steel-sapphire-aggressive": 1
+    },
+    "recordsByActorSeat": {
+      "player_one": 4,
+      "player_two": 2
+    },
+    "recordsByTurnNumberBucket": {
+      "opening(0-3)": 6
+    }
+  }
+}

@@ -1,0 +1,200 @@
+{
+  "learnedId": "linear-policy-learned",
+  "championId": "deck-aware-lore-race",
+  "seedPrefix": "prep3f-eval",
+  "deckIds": [
+    "steel-sapphire-midrange",
+    "steel-sapphire-aggressive"
+  ],
+  "totalGames": 8,
+  "learnedWins": 3,
+  "championWins": 5,
+  "draws": 0,
+  "learnedWinRate": 0.375,
+  "learnedWinRateDecisive": 0.375,
+  "seatBreakdown": {
+    "asPlayerOne": {
+      "games": 4,
+      "wins": 2,
+      "winRate": 0.5
+    },
+    "asPlayerTwo": {
+      "games": 4,
+      "wins": 1,
+      "winRate": 0.25
+    }
+  },
+  "fixtureBreakdown": {
+    "steel-sapphire-midrange": {
+      "games": 4,
+      "wins": 3,
+      "winRate": 0.75
+    },
+    "steel-sapphire-aggressive": {
+      "games": 4,
+      "wins": 0,
+      "winRate": 0
+    }
+  },
+  "diagnostics": {
+    "completionRate": 1,
+    "deadlockRate": 0,
+    "fallbackPassTurn": 139,
+    "fallbackConcede": 0,
+    "validationRejects": 538,
+    "unsupportedSkips": 0,
+    "actorResolution": 962,
+    "totalDiagnostics": 1500
+  },
+  "speed": {
+    "elapsedSeconds": 37.045669621,
+    "gamesPerSecond": 0.21594966650204797,
+    "secondsPerGame": 4.630708702625
+  },
+  "diagnosticRates": {
+    "completionRate": 1,
+    "deadlockRate": 0,
+    "fallbackPassTurnPerGame": 17.375,
+    "fallbackConcedePerGame": 0,
+    "validationRejectsPerGame": 67.25,
+    "unsupportedSkipsPerGame": 0
+  },
+  "gate": {
+    "winRateGate": 0.55,
+    "minGamesGate": 200,
+    "winRatePass": false,
+    "minGamesPass": false,
+    "noDeadlockPass": true,
+    "completionPass": true,
+    "diagnosticsMode": "off",
+    "diagnosticsChecked": false,
+    "diagnosticsPass": true,
+    "pass": false,
+    "reasons": [
+      "win rate 37.5% < gate 55%",
+      "games 8 < required 200"
+    ]
+  },
+  "games": [
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "seed": "prep3f-eval:steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_one",
+      "learnedWon": true,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 15,
+      "actions": 104
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "seed": "prep3f-eval:steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_one",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 15,
+      "actions": 104
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-eval:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_one",
+      "learnedWon": true,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 17,
+      "actions": 127
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-eval:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_one",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 17,
+      "actions": 131
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-eval:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_two",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 16,
+      "actions": 101
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-eval:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_two",
+      "learnedWon": true,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 20,
+      "actions": 124
+    },
+    {
+      "cellKey": "steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-eval:steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_two",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 28,
+      "actions": 154
+    },
+    {
+      "cellKey": "steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-eval:steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_one",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 19,
+      "actions": 117
+    }
+  ]
+}

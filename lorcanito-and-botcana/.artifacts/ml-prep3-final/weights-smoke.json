@@ -1,0 +1,34 @@
+{
+  "baseRankWeight": 0.5,
+  "bias": 0.0,
+  "features": {
+    "axis:mulligan": -0.16513917910961734,
+    "axis:none": 0.016476953784768933,
+    "csrc:card-profile": -0.16513917910961734,
+    "csrc:generic": 0.07705184875763588,
+    "csrc:opening": -0.1330854103018777,
+    "family:alterHand": 4.851591635190559e-07,
+    "family:chooseWhoGoesFirst": -7.794711383855371e-07,
+    "h:familyOrder": 4.851591635190559e-07,
+    "h:planOrder": -1.467734885143062,
+    "h:selfFirst": 3.56625484654899,
+    "hp:familyOrder": 4.853766430790587e-07,
+    "hp:planOrder": 4.851591635190559e-07,
+    "hp:selfFirst": -7.794711383855371e-07
+  },
+  "metadata": {
+    "config": {
+      "baseRankWeight": 0.5,
+      "baselineMode": "none",
+      "epochs": 200,
+      "l2": 0.001,
+      "lr": 0.05,
+      "seed": 7,
+      "valFraction": 0.2
+    },
+    "featureCount": 77,
+    "nonZeroFeatureCount": 13,
+    "trainer": "train_policy.py"
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1"
+}

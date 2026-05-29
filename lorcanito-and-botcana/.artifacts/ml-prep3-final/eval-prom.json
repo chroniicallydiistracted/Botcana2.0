@@ -1,0 +1,223 @@
+{
+  "learnedId": "linear-policy-learned",
+  "championId": "deck-aware-lore-race",
+  "seedPrefix": "prep3f-prom",
+  "deckIds": [
+    "steel-sapphire-midrange",
+    "steel-sapphire-aggressive"
+  ],
+  "totalGames": 8,
+  "learnedWins": 4,
+  "championWins": 4,
+  "draws": 0,
+  "learnedWinRate": 0.5,
+  "learnedWinRateDecisive": 0.5,
+  "seatBreakdown": {
+    "asPlayerOne": {
+      "games": 4,
+      "wins": 1,
+      "winRate": 0.25
+    },
+    "asPlayerTwo": {
+      "games": 4,
+      "wins": 3,
+      "winRate": 0.75
+    }
+  },
+  "fixtureBreakdown": {
+    "steel-sapphire-midrange": {
+      "games": 4,
+      "wins": 2,
+      "winRate": 0.5
+    },
+    "steel-sapphire-aggressive": {
+      "games": 4,
+      "wins": 2,
+      "winRate": 0.5
+    }
+  },
+  "diagnostics": {
+    "completionRate": 1,
+    "deadlockRate": 0,
+    "fallbackPassTurn": 134,
+    "fallbackConcede": 0,
+    "validationRejects": 398,
+    "unsupportedSkips": 0,
+    "actorResolution": 914,
+    "totalDiagnostics": 1312
+  },
+  "speed": {
+    "elapsedSeconds": 35.943113421999996,
+    "gamesPerSecond": 0.22257392970035184,
+    "secondsPerGame": 4.4928891777499995
+  },
+  "diagnosticRates": {
+    "completionRate": 1,
+    "deadlockRate": 0,
+    "fallbackPassTurnPerGame": 16.75,
+    "fallbackConcedePerGame": 0,
+    "validationRejectsPerGame": 49.75,
+    "unsupportedSkipsPerGame": 0
+  },
+  "gate": {
+    "winRateGate": 0.55,
+    "minGamesGate": 200,
+    "winRatePass": false,
+    "minGamesPass": false,
+    "noDeadlockPass": true,
+    "completionPass": true,
+    "diagnosticsMode": "absolute",
+    "diagnosticsChecked": true,
+    "diagnosticsPass": false,
+    "diagnosticComparison": {
+      "fallbackConcedePerGame": {
+        "learned": 0,
+        "limit": 0.05,
+        "pass": true
+      },
+      "fallbackPassTurnPerGame": {
+        "learned": 16.75,
+        "limit": 30,
+        "pass": true
+      },
+      "validationRejectsPerGame": {
+        "learned": 49.75,
+        "limit": 40,
+        "pass": false
+      },
+      "unsupportedSkipsPerGame": {
+        "learned": 0,
+        "limit": 1,
+        "pass": true
+      }
+    },
+    "pass": false,
+    "reasons": [
+      "win rate 50.0% < gate 55%",
+      "games 8 < required 200",
+      "diagnostic regression validationRejectsPerGame: 49.75/game > limit 40.00"
+    ]
+  },
+  "games": [
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "seed": "prep3f-prom:steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_one",
+      "learnedWon": true,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 15,
+      "actions": 98
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "seed": "prep3f-prom:steel-sapphire-midrange__steel-sapphire-midrange__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_one",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 15,
+      "actions": 96
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-prom:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_two",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 18,
+      "actions": 119
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-prom:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-midrange",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_two",
+      "learnedWon": true,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 16,
+      "actions": 107
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-prom:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_two",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 20,
+      "actions": 117
+    },
+    {
+      "cellKey": "steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-prom:steel-sapphire-midrange__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-midrange",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-midrange",
+      "winner": "player_two",
+      "learnedWon": true,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 22,
+      "actions": 140
+    },
+    {
+      "cellKey": "steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-prom:steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_one",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_two",
+      "learnedWon": false,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 16,
+      "actions": 112
+    },
+    {
+      "cellKey": "steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "seed": "prep3f-prom:steel-sapphire-aggressive__steel-sapphire-aggressive__r0",
+      "p1DeckId": "steel-sapphire-aggressive",
+      "p2DeckId": "steel-sapphire-aggressive",
+      "learnedSeat": "player_two",
+      "learnedDeckId": "steel-sapphire-aggressive",
+      "winner": "player_two",
+      "learnedWon": true,
+      "decisive": true,
+      "endReason": "winner",
+      "deadlock": false,
+      "turns": 20,
+      "actions": 125
+    }
+  ]
+}

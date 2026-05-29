@@ -10,35 +10,54 @@ linear **softmax-over-candidates** policy with advantage-weighted cross-entropy.
 Pure NumPy (no PyTorch) so it runs anywhere NumPy is installed. The model is intentionally
 linear in Phase 1; Phase 2 swaps in a neural scorer exported to ONNX.
 
-Record schema (one JSON object per line):
+Two record provenances share ONE JSONL schema; only the meaning of `reward` differs, which is
+selected by `--baseline-mode`:
+
+  (1) Self-play / REINFORCE-style records (ml-selfplay-datagen.ts):
+      `reward` is the GAME OUTCOME from the acting player's perspective (-1 | 0 | 1).
+      Train with `--baseline-mode mean` → the script subtracts the dataset-mean reward to form
+      the advantage A_i = reward_i - mean_reward (constant value baseline).
+
+  (2) Rollout-labeled counterfactual records (ml-rollout-datagen.ts, Phase 1.5):
+      `reward` is ALREADY a positive per-decision advantage = value(best) - mean(values), where
+      each candidate's value is a deterministic 1-ply baseline-rollout outcome. Candidates also
+      carry a `value` field. Train with `--baseline-mode none` → the script uses A_i = reward_i
+      directly (no re-centering), so this is supervised one-step policy improvement.
+
+Shared schema (one JSON object per line):
   {
     "matchId": "...",
-    "reward": -1 | 0 | 1,                 # game outcome from the actor's perspective
-    "selectedStableKey": "...",           # which candidate the policy executed
+    "reward": <number>,                   # see provenance above; meaning set by --baseline-mode
+    "selectedStableKey": "...",           # the label candidate (executed, or rollout-best)
     "candidates": [
       {"stableKey": "...", "family": "...",
        "features": {"family:quest": 1, "h:questLore": 2, ...},
-       "selected": true|false},
-      ...
+       "selected": true|false,
+       "value": -1|0|1}                   # present for rollout-labeled records
     ]
   }
 
 Objective (per decision i with candidate features x_{i,j}, weights w):
   p_{i,j} = softmax_j(w · x_{i,j})
-  loss    = - sum_i A_i * log p_{i, sel(i)}  +  (l2/2) * ||w||^2
-where A_i = reward_i - mean_reward (a simple constant value baseline; refine with a value
-model in Phase 2). The L2 term pulls feature weights toward the **zero vector**, which is the
-"baseline-mirror prior": with empty feature weights and a positive `baseRankWeight`,
+  loss    = - mean_i A_i * log p_{i, sel(i)}  +  (l2/2) * ||w||^2
+The L2 term pulls feature weights toward the **zero vector**, which is the "baseline-mirror
+prior": with empty feature weights and a positive `baseRankWeight`,
 `createLinearCandidatePolicyStrategy` reproduces the hand-tuned base strategy's ordering
 exactly. So regularizing toward 0 == regularizing toward the strong baseline. Only decisions
 with >= 2 candidates and a known selected candidate contribute. Gradient is exact for the
 linear softmax, optimized with Adam. Training is deterministic given --seed.
 
-Usage:
+Usage (smoke):
   python train_policy.py --data shard1.jsonl [shard2.jsonl ...] \
       --out weights.json --metrics metrics.json \
-      --epochs 200 --lr 0.05 --l2 1e-3 --base-rank-weight 0.5 \
-      --val-fraction 0.2 --seed 7
+      --baseline-mode mean --epochs 200 --lr 0.05 --l2 1e-3 --base-rank-weight 0.5
+
+OFFICIAL Phase 3 training (rollout-labeled shards) MUST use:
+  python train_policy.py --data shards/rollout-*.jsonl \
+      --out weights.json --metrics metrics.json \
+      --baseline-mode none --min-records <meaningful, e.g. 2000> \
+      --l2 0.1 --base-rank-weight 2 --val-fraction 0.2 --seed 7
+  (multi-shard --data, baseline-mode none, and a real --min-records floor.)
 """
 from __future__ import annotations
 
@@ -282,7 +301,11 @@ def main() -> None:
         "--baseline-mode",
         choices=["mean", "none"],
         default="mean",
-        help="'mean' subtracts mean reward (REINFORCE); 'none' treats reward as a precomputed advantage.",
+        help=(
+            "'mean' (self-play records): reward is a game outcome; subtract dataset-mean reward "
+            "(REINFORCE). 'none' (rollout-labeled records): reward is already a per-decision "
+            "advantage value(best)-mean(values); use it directly. Official Phase 3 uses 'none'."
+        ),
     )
     parser.add_argument(
         "--base-rank-weight",
