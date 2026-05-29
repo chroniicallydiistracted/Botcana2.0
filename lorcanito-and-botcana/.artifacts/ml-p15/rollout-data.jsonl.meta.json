@@ -1,0 +1,36 @@
+{
+  "seedPrefix": "p15-rollout",
+  "deckIds": [
+    "steel-sapphire-midrange",
+    "steel-sapphire-aggressive",
+    "amber-steel-goofy-lilo",
+    "amber-steel-lilo-rapunzel"
+  ],
+  "candidatesPerDecision": 3,
+  "maxLabelsPerGame": 12,
+  "labelProbability": 0.45,
+  "rolloutMaxSteps": 400,
+  "mainSearchCaps": {
+    "choiceIndices": 16,
+    "singerCombinations": 32,
+    "targetCombinationsPerFamily": 48,
+    "targetPool": 16
+  },
+  "rolloutSearchCaps": {
+    "choiceIndices": 8,
+    "singerCombinations": 16,
+    "targetCombinationsPerFamily": 16,
+    "targetPool": 8
+  },
+  "outputPath": "/home/andre/Botcana2.0/lorcanito-and-botcana/.artifacts/ml-p15/rollout-data.jsonl",
+  "metadataPath": "/home/andre/Botcana2.0/lorcanito-and-botcana/.artifacts/ml-p15/rollout-data.jsonl.meta.json",
+  "teacherId": "deck-aware-lore-race",
+  "gamesPlayed": 30,
+  "totalRecords": 68,
+  "totalRollouts": 1017,
+  "recordsPerGame": 2.2666666666666666,
+  "completionRate": 1,
+  "elapsedSeconds": 2403.044034094,
+  "gamesPerSecond": 0.012484165739106256,
+  "rolloutsPerSecond": 0.4232132185557021
+}

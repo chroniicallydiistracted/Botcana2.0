@@ -1,0 +1,143 @@
+{
+  "accuracy": {
+    "trainTop1": 0.1512981199641898,
+    "trainTop3": 0.39540435690838555,
+    "valTop1": 0.17121588089330025,
+    "valTop3": 0.41811414392059554
+  },
+  "candidates": 33739,
+  "config": {
+    "baseRankWeight": 2.0,
+    "epochs": 400,
+    "l2": 0.01,
+    "lr": 0.1,
+    "seed": 7,
+    "valFraction": 0.2
+  },
+  "decisions": {
+    "all": 4157,
+    "train": 3351,
+    "val": 806
+  },
+  "featureCount": 84,
+  "loss": {
+    "train": 19.136292696284386,
+    "val": 19.503420077888702
+  },
+  "nonZeroFeatureCount": 42,
+  "records": {
+    "invalid": 0,
+    "loaded": 4157,
+    "trainSkipped": 0,
+    "valid": 4157
+  },
+  "rewardDistribution": {
+    "-1": 1957,
+    "0": 0,
+    "1": 2200,
+    "other": 0
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1",
+  "weightSummary": {
+    "topNegative": [
+      [
+        "axis:none",
+        -37.02175494244504
+      ],
+      [
+        "csrc:role",
+        -36.444224200556285
+      ],
+      [
+        "csrc:target",
+        -25.04333264842788
+      ],
+      [
+        "h:inkLore",
+        -11.337885369504507
+      ],
+      [
+        "csrc:opening",
+        -7.910104690901786
+      ],
+      [
+        "h:inkUnplayable",
+        -2.482977482989699
+      ],
+      [
+        "h:inkDuplicateCount",
+        -1.6707647357609279
+      ],
+      [
+        "family:putCardIntoInkwell",
+        -1.108698652027051
+      ],
+      [
+        "hp:inkDuplicateCount",
+        -1.108698652027051
+      ],
+      [
+        "hp:inkLore",
+        -1.108698652027051
+      ],
+      [
+        "hp:inkUnplayable",
+        -1.108698652027051
+      ],
+      [
+        "family:playCard",
+        -1.0261753743115305
+      ]
+    ],
+    "topPositive": [
+      [
+        "csrc:generic",
+        13.059642088066374
+      ],
+      [
+        "h:printedLore",
+        7.529920804856352
+      ],
+      [
+        "h:challengeTradeValueDelta",
+        5.013769344213691
+      ],
+      [
+        "csrc:card-profile",
+        4.634235973987056
+      ],
+      [
+        "axis:ink",
+        3.43064479456739
+      ],
+      [
+        "csrc:family",
+        3.0468130236573088
+      ],
+      [
+        "family:quest",
+        2.582505669191068
+      ],
+      [
+        "h:familyOrder",
+        2.2558258518613212
+      ],
+      [
+        "hp:printedLore",
+        1.553745303702681
+      ],
+      [
+        "axis:target",
+        0.9688694326979602
+      ],
+      [
+        "h:resolveComplexity",
+        0.962236196340657
+      ],
+      [
+        "h:abilityComplexity",
+        0.32629461005664884
+      ]
+    ]
+  }
+}

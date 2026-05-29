@@ -1,0 +1,144 @@
+{
+  "accuracy": {
+    "trainTop1": 0.6,
+    "trainTop3": 1.0,
+    "valTop1": 0.375,
+    "valTop3": 1.0
+  },
+  "candidates": 188,
+  "config": {
+    "baseRankWeight": 2.0,
+    "baselineMode": "none",
+    "epochs": 500,
+    "l2": 0.2,
+    "lr": 0.05,
+    "seed": 7,
+    "valFraction": 0.2
+  },
+  "decisions": {
+    "all": 68,
+    "train": 60,
+    "val": 8
+  },
+  "featureCount": 83,
+  "loss": {
+    "train": 0.9065719068382815,
+    "val": 1.1472218366667404
+  },
+  "nonZeroFeatureCount": 36,
+  "records": {
+    "invalid": 0,
+    "loaded": 68,
+    "trainSkipped": 0,
+    "valid": 68
+  },
+  "rewardDistribution": {
+    "-1": 0,
+    "0": 0,
+    "1": 15,
+    "other": 53
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1",
+  "weightSummary": {
+    "topNegative": [
+      [
+        "h:familyOrder",
+        -0.3462969177018807
+      ],
+      [
+        "h:inkDuplicateCount",
+        -0.1891785007348208
+      ],
+      [
+        "axis:mulligan",
+        -0.16554462531602251
+      ],
+      [
+        "h:inkLore",
+        -0.12271981350189795
+      ],
+      [
+        "csrc:card-profile",
+        -0.09535044922303942
+      ],
+      [
+        "h:printedLore",
+        -0.09436367501868057
+      ],
+      [
+        "family:quest",
+        -0.05878096548100955
+      ],
+      [
+        "family:putCardIntoInkwell",
+        -0.05634825580090621
+      ],
+      [
+        "hp:inkDuplicateCount",
+        -0.05634825580090621
+      ],
+      [
+        "hp:inkLore",
+        -0.05634825580090621
+      ],
+      [
+        "hp:inkUnplayable",
+        -0.05634825580090621
+      ],
+      [
+        "csrc:role",
+        -0.05560542734932213
+      ]
+    ],
+    "topPositive": [
+      [
+        "h:selfFirst",
+        0.23437843279806256
+      ],
+      [
+        "hp:playCardComplexity",
+        0.14241034218032325
+      ],
+      [
+        "family:playCard",
+        0.14241034218032325
+      ],
+      [
+        "csrc:family",
+        0.09295295413206507
+      ],
+      [
+        "axis:target",
+        0.09010744444048441
+      ],
+      [
+        "hp:printedLore",
+        0.08362937669934262
+      ],
+      [
+        "h:resolveBenefitScore",
+        0.04668599765488541
+      ],
+      [
+        "h:inkUnplayable",
+        0.02804409287396499
+      ],
+      [
+        "h:challengeLoreSwing",
+        0.0261373841415531
+      ],
+      [
+        "h:playCardComplexity",
+        0.024200351671355712
+      ],
+      [
+        "h:planOrder",
+        0.01582376524542524
+      ],
+      [
+        "axis:none",
+        0.011868846355210811
+      ]
+    ]
+  }
+}

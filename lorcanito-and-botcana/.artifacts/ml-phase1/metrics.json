@@ -1,0 +1,143 @@
+{
+  "accuracy": {
+    "trainTop1": 0.1644285287973739,
+    "trainTop3": 0.39779170396896446,
+    "valTop1": 0.17866004962779156,
+    "valTop3": 0.4267990074441687
+  },
+  "candidates": 33739,
+  "config": {
+    "baseRankWeight": 0.5,
+    "epochs": 300,
+    "l2": 0.001,
+    "lr": 0.05,
+    "seed": 7,
+    "valFraction": 0.2
+  },
+  "decisions": {
+    "all": 4157,
+    "train": 3351,
+    "val": 806
+  },
+  "featureCount": 84,
+  "loss": {
+    "train": -805.8906153104172,
+    "val": 265.1515646840198
+  },
+  "nonZeroFeatureCount": 49,
+  "records": {
+    "invalid": 0,
+    "loaded": 4157,
+    "trainSkipped": 0,
+    "valid": 4157
+  },
+  "rewardDistribution": {
+    "-1": 1957,
+    "0": 0,
+    "1": 2200,
+    "other": 0
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1",
+  "weightSummary": {
+    "topNegative": [
+      [
+        "h:challengeLoreSwing",
+        -15.422078045260951
+      ],
+      [
+        "h:inkLore",
+        -15.0948723481747
+      ],
+      [
+        "csrc:opening",
+        -15.09118564596522
+      ],
+      [
+        "csrc:role",
+        -15.068699314263812
+      ],
+      [
+        "axis:none",
+        -15.006476013882885
+      ],
+      [
+        "csrc:target",
+        -14.981311529568991
+      ],
+      [
+        "h:inkUnplayable",
+        -14.955567286673102
+      ],
+      [
+        "axis:mulligan",
+        -14.952190680336628
+      ],
+      [
+        "family:playCard",
+        -14.71864079469998
+      ],
+      [
+        "hp:playCardComplexity",
+        -14.71864079469998
+      ],
+      [
+        "h:challengeDefenderLore",
+        -14.5485886635
+      ],
+      [
+        "family:putCardIntoInkwell",
+        -14.295227297203667
+      ]
+    ],
+    "topPositive": [
+      [
+        "axis:target",
+        15.412485166321233
+      ],
+      [
+        "csrc:generic",
+        15.335694981124956
+      ],
+      [
+        "h:playCardComplexity",
+        15.31487287196426
+      ],
+      [
+        "h:familyOrder",
+        15.231166633357633
+      ],
+      [
+        "h:resolveComplexity",
+        15.171075992917146
+      ],
+      [
+        "csrc:card-profile",
+        15.050998443111203
+      ],
+      [
+        "csrc:family",
+        15.034617435494514
+      ],
+      [
+        "h:printedLore",
+        14.950086474427346
+      ],
+      [
+        "axis:ink",
+        14.944942460909719
+      ],
+      [
+        "family:quest",
+        14.817778171694554
+      ],
+      [
+        "hp:printedLore",
+        14.747624275758067
+      ],
+      [
+        "axis:play",
+        14.192236299896438
+      ]
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "lorcana-linear-candidate-v1",
+  "bias": 0.0,
+  "features": {},
+  "baseRankWeight": 1.0,
+  "metadata": {
+    "note": "baseline-mirror control"
+  }
+}

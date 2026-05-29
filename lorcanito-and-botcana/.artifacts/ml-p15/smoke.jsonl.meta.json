@@ -1,0 +1,34 @@
+{
+  "seedPrefix": "p15-smoke",
+  "deckIds": [
+    "steel-sapphire-midrange",
+    "steel-sapphire-aggressive"
+  ],
+  "candidatesPerDecision": 3,
+  "maxLabelsPerGame": 4,
+  "labelProbability": 0.5,
+  "rolloutMaxSteps": 400,
+  "mainSearchCaps": {
+    "choiceIndices": 16,
+    "singerCombinations": 32,
+    "targetCombinationsPerFamily": 48,
+    "targetPool": 16
+  },
+  "rolloutSearchCaps": {
+    "choiceIndices": 8,
+    "singerCombinations": 16,
+    "targetCombinationsPerFamily": 16,
+    "targetPool": 8
+  },
+  "outputPath": "/home/andre/Botcana2.0/lorcanito-and-botcana/.artifacts/ml-p15/smoke.jsonl",
+  "metadataPath": "/home/andre/Botcana2.0/lorcanito-and-botcana/.artifacts/ml-p15/smoke.jsonl.meta.json",
+  "teacherId": "deck-aware-lore-race",
+  "gamesPlayed": 2,
+  "totalRecords": 5,
+  "totalRollouts": 24,
+  "recordsPerGame": 2.5,
+  "completionRate": 1,
+  "elapsedSeconds": 76.340493963,
+  "gamesPerSecond": 0.026198415757819716,
+  "rolloutsPerSecond": 0.31438098909383655
+}

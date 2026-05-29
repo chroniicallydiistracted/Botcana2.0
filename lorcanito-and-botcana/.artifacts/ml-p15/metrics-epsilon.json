@@ -1,0 +1,144 @@
+{
+  "accuracy": {
+    "trainTop1": 0.1882747068676717,
+    "trainTop3": 0.5003350083752094,
+    "valTop1": 0.19089673913043478,
+    "valTop3": 0.4938858695652174
+  },
+  "candidates": 55338,
+  "config": {
+    "baseRankWeight": 2.0,
+    "baselineMode": "mean",
+    "epochs": 400,
+    "l2": 0.01,
+    "lr": 0.05,
+    "seed": 7,
+    "valFraction": 0.2
+  },
+  "decisions": {
+    "all": 7442,
+    "train": 5970,
+    "val": 1472
+  },
+  "featureCount": 84,
+  "loss": {
+    "train": 6.73693597322645,
+    "val": 6.966260895630549
+  },
+  "nonZeroFeatureCount": 42,
+  "records": {
+    "invalid": 0,
+    "loaded": 7442,
+    "trainSkipped": 0,
+    "valid": 7442
+  },
+  "rewardDistribution": {
+    "-1": 3400,
+    "0": 0,
+    "1": 4042,
+    "other": 0
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1",
+  "weightSummary": {
+    "topNegative": [
+      [
+        "csrc:role",
+        -18.703221819986844
+      ],
+      [
+        "axis:none",
+        -18.36221660638761
+      ],
+      [
+        "csrc:target",
+        -15.322842408056676
+      ],
+      [
+        "csrc:opening",
+        -8.57496991888007
+      ],
+      [
+        "h:resolveBenefitScore",
+        -5.160442153227108
+      ],
+      [
+        "axis:ink",
+        -3.263604467971432
+      ],
+      [
+        "h:inkLore",
+        -2.996217450323039
+      ],
+      [
+        "csrc:card-profile",
+        -2.113692606975813
+      ],
+      [
+        "h:challengeDefenderLore",
+        -2.0653085753546163
+      ],
+      [
+        "h:challengeLoreSwing",
+        -1.2387087149542546
+      ],
+      [
+        "family:challenge",
+        -0.8493634532809137
+      ],
+      [
+        "hp:challengeAttackerLore",
+        -0.8493634532809137
+      ]
+    ],
+    "topPositive": [
+      [
+        "csrc:generic",
+        16.565229703669974
+      ],
+      [
+        "h:printedLore",
+        4.471809438767695
+      ],
+      [
+        "csrc:family",
+        2.2890428592795358
+      ],
+      [
+        "h:challengeTradeValueDelta",
+        1.5613882044219796
+      ],
+      [
+        "family:quest",
+        1.4759533810846752
+      ],
+      [
+        "hp:printedLore",
+        0.8938602414927146
+      ],
+      [
+        "axis:play",
+        0.8025218475278662
+      ],
+      [
+        "axis:target",
+        0.7056977634842291
+      ],
+      [
+        "h:familyOrder",
+        0.6344395307372432
+      ],
+      [
+        "h:playCardComplexity",
+        0.5451248579238741
+      ],
+      [
+        "h:abilityComplexity",
+        0.3765487483843953
+      ],
+      [
+        "hp:abilityComplexity",
+        0.34868108619482635
+      ]
+    ]
+  }
+}
