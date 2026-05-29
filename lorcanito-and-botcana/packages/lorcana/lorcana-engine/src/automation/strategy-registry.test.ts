@@ -7,6 +7,7 @@ import {
   BOARD_CONTROL_LORE_RACE_STRATEGY_ID,
   CHALLENGE_ONLY_TEST_STRATEGY_ID,
   DECK_AWARE_LORE_RACE_STRATEGY_ID,
+  DECK_AWARE_LORE_RACE_FAIR_STRATEGY_ID,
   DEFAULT_AUTOMATED_ACTION_STRATEGY_ID,
   QUEST_ONLY_TEST_STRATEGY_ID,
   getAutomatedActionStrategyOption,
@@ -18,6 +19,7 @@ describe("automated action strategy registry", () => {
   it("exports the current selectable engine strategies", () => {
     expect(AUTOMATED_ACTION_STRATEGIES.map((option) => option.id)).toEqual([
       DECK_AWARE_LORE_RACE_STRATEGY_ID,
+      DECK_AWARE_LORE_RACE_FAIR_STRATEGY_ID,
       BEST_DECK_AWARE_LORE_RACE_STRATEGY_ID,
       BEST_DECK_AWARE_ORACLE_LORE_RACE_STRATEGY_ID,
       BOARD_CONTROL_LORE_RACE_STRATEGY_ID,

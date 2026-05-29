@@ -68,6 +68,7 @@ export {
   BEST_DECK_AWARE_ORACLE_LORE_RACE_STRATEGY_ID,
   CHALLENGE_ONLY_TEST_STRATEGY_ID,
   DECK_AWARE_LORE_RACE_STRATEGY_ID,
+  DECK_AWARE_LORE_RACE_FAIR_STRATEGY_ID,
   DEFAULT_AUTOMATED_ACTION_STRATEGY_ID,
   aggressiveBoardControlLoreRaceAutomatedActionStrategy,
   bestDeckAwareLoreRaceAutomatedActionStrategy,
@@ -89,6 +90,7 @@ export {
   LINEAR_POLICY_HEURISTIC_KEYS,
   LINEAR_POLICY_FEATURE_SCHEMA_VERSION,
   deckAwareLoreRaceAutomatedActionStrategy,
+  deckAwareLoreRaceFairAutomatedActionStrategy,
   defaultLoreRaceAutomatedActionStrategy,
   getAutomatedActionStrategyOption,
   getSafeAutomatedActionStrategyOption,
@@ -98,10 +100,13 @@ export {
 } from "./automation";
 export type {
   AutomatedActionCandidateSummary,
+  AutomatedActionOpponentKnowledgeSource,
+  AutomatedActionStrategy,
   AutomatedActionStrategyOption,
   CreateLinearCandidatePolicyArgs,
   LinearCandidatePolicyWeights,
   LinearCandidatePolicyWeightsFile,
+  StrategyInformationPolicy,
 } from "./automation";
 export type {
   AcceptedMoveRecord,

@@ -1443,6 +1443,20 @@ export const deckAwareLoreRaceAutomatedActionStrategy = createDeckAwareStrategy(
   name: "deck-aware-lore-race",
 });
 
+/**
+ * Competition-legal ("Fair") twin of {@link deckAwareLoreRaceAutomatedActionStrategy}. It is the
+ * *exact same* deck-aware scoring logic (no `useBestAiRules`) but built with
+ * `informationPolicy: "fair"`, so opponent deck knowledge is reconstructed from public zones only
+ * (see `buildAutomatedActionDeckPlanningMetadata` in deck-profile.ts). This is the official
+ * Botcana ML baseline/champion/teacher: it isolates the single Oracle→Fair change from the
+ * Phase-1/1.5 pipeline so a Fair rerun is a clean comparison, never mixing in the additional
+ * scoring changes that `best-deck-aware-lore-race` (useBestAiRules) introduces.
+ */
+export const deckAwareLoreRaceFairAutomatedActionStrategy = createDeckAwareStrategy({
+  informationPolicy: "fair",
+  name: "deck-aware-lore-race-fair",
+});
+
 export const bestDeckAwareLoreRaceAutomatedActionStrategy = createDeckAwareStrategy({
   informationPolicy: "fair",
   name: "best-deck-aware-lore-race",

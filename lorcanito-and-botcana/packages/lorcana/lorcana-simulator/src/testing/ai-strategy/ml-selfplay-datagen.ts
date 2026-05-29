@@ -22,9 +22,11 @@ import { dirname } from "node:path";
 import {
   encodeCandidateSummaryFeatures,
   type AutomatedActionCandidateSummary,
+  type AutomatedActionOpponentKnowledgeSource,
   type AutomatedActionSearchCaps,
   type AutomatedActionStrategy,
   type PlayerId,
+  type StrategyInformationPolicy,
 } from "@tcg/lorcana-engine";
 
 import { simulateAutomatedDeckMatch } from "./strategy-suite.js";
@@ -56,6 +58,10 @@ export interface SelfPlayDecisionRecord {
   reward: number;
   /** Stable key of the executed candidate, if any (absent on fallback pass/concede). */
   selectedStableKey?: string;
+  /** Information policy this decision was planned under (Fair = competition-legal). */
+  informationPolicy?: StrategyInformationPolicy;
+  /** Opponent knowledge source for this decision ("public-zones"/"none" Fair; "full-deck" Oracle). */
+  opponentKnowledgeSource?: AutomatedActionOpponentKnowledgeSource;
   candidates: SelfPlayCandidateRecord[];
 }
 
@@ -144,6 +150,10 @@ export function generateSelfPlayMatchData(
       turnNumber: trace.turnNumber,
       reward: rewardForActor(trace.actorId, summary.winner),
       ...(selectedStableKey ? { selectedStableKey } : {}),
+      ...(trace.informationPolicy ? { informationPolicy: trace.informationPolicy } : {}),
+      ...(trace.opponentKnowledgeSource
+        ? { opponentKnowledgeSource: trace.opponentKnowledgeSource }
+        : {}),
       candidates,
     });
   }
@@ -200,6 +210,14 @@ export interface GenerateSelfPlayDatasetResult {
   outputPath: string;
   metadataPath: string;
   teacherId: string;
+  /** Teacher information policy (Fair = competition-legal). */
+  informationPolicy: StrategyInformationPolicy;
+  /** Whether this dataset may be used as competition-legal promotion evidence (Fair only). */
+  promotionEligible: boolean;
+  /** Per-record opponent-knowledge-source counts ("public-zones"/"none" Fair; "full-deck" Oracle). */
+  opponentKnowledgeSourceCounts: Record<string, number>;
+  /** Records that observed full-deck (Oracle) opponent knowledge. Must be 0 for official Fair data. */
+  oracleFullDeckRecords: number;
   gamesPlayed: number;
   totalRecords: number;
   recordsPerGame: number;
@@ -246,11 +264,14 @@ export function generateSelfPlayDataset(
   mkdirSync(dirname(options.outputPath), { recursive: true });
   writeFileSync(options.outputPath, "");
 
+  const informationPolicy: StrategyInformationPolicy = options.teacher.informationPolicy ?? "oracle";
   const games: SelfPlayGameMeta[] = [];
   let totalRecords = 0;
   let completed = 0;
   let deadlocks = 0;
   const fallback = { concede: 0, passTurn: 0 };
+  const opponentKnowledgeSourceCounts: Record<string, number> = {};
+  let oracleFullDeckRecords = 0;
   const start = performance.now();
 
   for (let index = 0; index < options.games; index += 1) {
@@ -286,6 +307,13 @@ export function generateSelfPlayDataset(
         "utf8",
       );
     }
+    for (const record of records) {
+      const source = record.opponentKnowledgeSource ?? "unknown";
+      opponentKnowledgeSourceCounts[source] = (opponentKnowledgeSourceCounts[source] ?? 0) + 1;
+      if (source === "full-deck") {
+        oracleFullDeckRecords += 1;
+      }
+    }
     totalRecords += records.length;
     if (summary.endReason === "winner") completed += 1;
     if (summary.deadlock) deadlocks += 1;
@@ -312,6 +340,10 @@ export function generateSelfPlayDataset(
     outputPath: options.outputPath,
     metadataPath,
     teacherId,
+    informationPolicy,
+    promotionEligible: informationPolicy === "fair" && oracleFullDeckRecords === 0,
+    opponentKnowledgeSourceCounts,
+    oracleFullDeckRecords,
     gamesPlayed: options.games,
     totalRecords,
     recordsPerGame: options.games > 0 ? totalRecords / options.games : 0,

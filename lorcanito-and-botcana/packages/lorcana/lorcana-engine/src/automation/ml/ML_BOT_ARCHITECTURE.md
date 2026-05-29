@@ -6,6 +6,96 @@
 
 ---
 
+## 0. Information policy — Botcana is competition-legal (Fair-only) — READ FIRST
+
+**The official Botcana ML path is Fair-only.** Botcana must be held to the same information
+limits as an organic, competition-legal Disney Lorcana TCG player: it may use its own legal
+information and **public** opponent information only. It must never read the opponent's hidden
+deck, hand, or unrevealed cards unless they have become public through game actions.
+
+### Definitions (`automation/types.ts:175-177`)
+- `StrategyInformationPolicy = "fair" | "oracle"`.
+- `AutomatedActionOpponentKnowledgeSource = "none" | "public-zones" | "full-deck"`.
+- **Fair** → `buildAutomatedActionDeckPlanningMetadata` (`deck-profile.ts:1626`) reconstructs the
+  opponent profile from **public zones only** (`collectPublicDefinitionsForPlayer`) →
+  `opponentKnowledgeSource: "public-zones"` (or `"none"`). This is competition-legal.
+- **Oracle** → uses the opponent's full static deck definitions → `opponentKnowledgeSource:
+  "full-deck"`. **Research/debug/upper-bound only. Never promotable.**
+
+### Official roles (all Fair)
+- **Baseline / champion / teacher** = `deckAwareLoreRaceFairAutomatedActionStrategy`
+  (`deck-aware-strategy.ts`, id `deck-aware-lore-race-fair`). This is the exact same scoring as
+  the original `deck-aware-lore-race`, with the **single** change Oracle→Fair, so a Fair rerun
+  isolates the information-policy correction (it does *not* also flip on `useBestAiRules` the way
+  `best-deck-aware-lore-race` would — that would conflate two changes).
+- **Learned strategy** = `createLinearPolicyStrategyFromWeightsFile` built on the Fair base, with
+  `informationPolicy: "fair"` passed explicitly (it re-ranks Lorcanito candidates only).
+- **Rollout teacher + continuation** = the Fair base (the forcing strategy inherits the base
+  policy — `ml-rollout-datagen.ts:createForcingStrategy`).
+- **Eval / promotion gate** = Fair learned vs Fair champion; `requireFair` makes the gate FAIL on
+  any Oracle policy or any `full-deck` decision.
+
+### How Fair-only is enforced (no accidental Oracle)
+- A single resolver, `ai-strategy/ml-information-policy.ts:resolveMlInformationPolicy`, is used by
+  every official CLI (`ml-datagen-cli.ts`, `ml-rollout-cli.ts`, `ml-eval-cli.ts`):
+  - `INFORMATION_POLICY` omitted ⇒ **Fair** (default).
+  - `INFORMATION_POLICY=oracle` requires an explicit `ORACLE_RESEARCH=1` opt-in, else it throws.
+  - `PROMOTION=1 INFORMATION_POLICY=oracle` throws **before any work**.
+  - Oracle artifacts go to the `oracle-research` path segment; Fair artifacts to `fair`. They
+    never share a directory or a training run.
+- Datagen/rollout/self-play records carry per-decision `informationPolicy` +
+  `opponentKnowledgeSource`; their metadata carries `promotionEligible` and full
+  `opponentKnowledgeSourceCounts`.
+- `train_policy.py` aggregates that provenance into `weights.json → metadata`
+  (`trainingInformationPolicy`, `promotionEligible`, `sawOracle`,
+  `sawFullDeckOpponentKnowledge`, `trainingDataPaths`).
+- `assertWeightsPromotionEligible` (`ml-information-policy.ts`) makes `PROMOTION=1` **reject**
+  Oracle-trained / mixed / full-deck-tainted weights.
+
+### Status: Phase 3A is PAUSED until Fair rerun artifacts exist
+All prior Phase-1 / Phase-1.5 results were generated with the Oracle `deck-aware-lore-race`
+teacher (`opponentKnowledgeSource: "full-deck"`). **Those results are research-only and are NOT
+valid competition-legal promotion evidence.** Phase 3A (parallel rollout workers → train →
+promote) must run on freshly-generated **Fair** shards.
+
+### Official Fair commands
+```
+# Fair rollout datagen (default policy = fair)
+GAMES=240 DECKS=4 OUT=.artifacts/ml-phase3/fair/rollout.jsonl \
+  bun src/testing/ai-strategy/ml-rollout-cli.ts
+
+# Fair training (provenance is stamped into weights.json automatically)
+python packages/lorcana/lorcana-engine/src/automation/ml/train_policy.py \
+  --data .artifacts/ml-phase3/fair/rollout*.jsonl \
+  --out .artifacts/ml-phase3/fair/weights.json \
+  --metrics .artifacts/ml-phase3/fair/metrics.json --baseline-mode none
+
+# Fair promotion gate (fails fast on Oracle policy / Oracle weights / missing diagnostics)
+PROMOTION=1 INFORMATION_POLICY=fair DIAGNOSTIC_BASELINE=<fair-mirror-eval.json> \
+  WEIGHTS=.artifacts/ml-phase3/fair/weights.json \
+  bun src/testing/ai-strategy/ml-eval-cli.ts
+```
+
+### Optional Oracle research commands (clearly marked, NEVER promotable)
+```
+INFORMATION_POLICY=oracle ORACLE_RESEARCH=1 GAMES=24 \
+  OUT=.artifacts/ml-research/oracle-research/rollout.jsonl \
+  bun src/testing/ai-strategy/ml-rollout-cli.ts
+# PROMOTION=1 with INFORMATION_POLICY=oracle is rejected before running.
+```
+
+### Known residual (documented, low-impact, not in any artifact)
+The planner's *internal* target-prioritisation/named-card enumeration
+(`buildTargetPriorityContext`, `buildNamedCardCandidates` in `planner.ts`) calls
+`buildAutomatedActionDeckPlanningMetadata` without threading the strategy's policy, so it falls
+back to the `deck-profile.ts` default (`?? "oracle"`). This only re-orders/caps among
+already-legal candidates (targets are public board cards) and is **never recorded** in any trace
+or artifact (`informationPolicy`/`opponentKnowledgeSource` in traces come from the strategy's
+resolved policy). It is left unchanged here to avoid altering non-ML default-strategy behavior;
+threading the policy through the enumerators is tracked as a follow-up hardening item.
+
+---
+
 ## A. Source Audit Report
 
 ### Finding 1 — Lorcanito already enumerates the full, engine-validated legal action space per decision point

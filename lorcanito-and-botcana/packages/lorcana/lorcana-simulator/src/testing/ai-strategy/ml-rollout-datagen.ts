@@ -33,6 +33,7 @@ import {
   computeAutomatedActionStateFingerprint,
   type AutomatedActionCandidate,
   type AutomatedActionCandidateSummary,
+  type AutomatedActionOpponentKnowledgeSource,
   type AutomatedActionPlanningContext,
   type AutomatedActionSearchCaps,
   type AutomatedActionStrategy,
@@ -41,6 +42,7 @@ import {
   type LorcanaServer,
   type LorcanaServerAuthoritativeSnapshot,
   type PlayerId,
+  type StrategyInformationPolicy,
 } from "@tcg/lorcana-engine";
 import { getLorcanaCardCatalogSync } from "@tcg/lorcana-cards/cards/sync";
 
@@ -60,6 +62,8 @@ interface MinimalDecisionTrace {
   turnNumber: number;
   selectedCandidate?: { stableKey: string };
   orderedCandidates: AutomatedActionCandidateSummary[];
+  informationPolicy?: StrategyInformationPolicy;
+  opponentKnowledgeSource?: AutomatedActionOpponentKnowledgeSource;
 }
 
 // Match the eval harness's caps for main-game decisions so training features match inference.
@@ -110,6 +114,10 @@ export interface RolloutDecisionRecord {
   /** Per-decision advantage value(best) - mean(values); always > 0 for emitted records. */
   reward: number;
   selectedStableKey: string;
+  /** Information policy this decision was planned under (Fair = competition-legal). */
+  informationPolicy?: StrategyInformationPolicy;
+  /** Opponent knowledge source ("public-zones"/"none" Fair; "full-deck" Oracle). */
+  opponentKnowledgeSource?: AutomatedActionOpponentKnowledgeSource;
   candidates: RolloutCandidateRecord[];
 }
 
@@ -139,6 +147,8 @@ export interface RolloutDatasetCounters {
   skippedInsufficientVerifiedCandidates: number;
   /** Subset of the above where at least one candidate's forced action missing/blocked/failed/mismatched. */
   skippedForcedCandidateFailed: number;
+  /** Emitted records that observed full-deck (Oracle) opponent knowledge. Must be 0 for official Fair data. */
+  oracleFullDeckDecisions: number;
 }
 
 export interface RolloutDatasetDistributions {
@@ -183,6 +193,14 @@ export interface GenerateRolloutDatasetResult {
   metadataPath: string;
   diagnosticsPath: string;
   teacherId: string;
+  /** Information policy of the rollout teacher + continuation (Fair = competition-legal). */
+  informationPolicy: StrategyInformationPolicy;
+  /** Rollout teacher == continuation strategy here (both sides roll out with the teacher). */
+  continuationStrategyId: string;
+  /** Whether this dataset may be used as competition-legal promotion evidence (Fair only). */
+  promotionEligible: boolean;
+  /** Per-emitted-record opponent-knowledge-source counts. */
+  opponentKnowledgeSourceCounts: Record<string, number>;
   gamesPlayed: number;
   gameIndexes: number[];
   seeds: string[];
@@ -229,6 +247,10 @@ function createForcingStrategy(
 ): AutomatedActionStrategy {
   return {
     name: "force-candidate",
+    // Inherit the base policy so the forced-action enumeration runs under the SAME information
+    // boundary as the teacher (Fair must stay Fair — without this, the planner defaults the
+    // policy-less forcing strategy to Oracle and would leak hidden deck knowledge into rollouts).
+    ...(base.informationPolicy ? { informationPolicy: base.informationPolicy } : {}),
     summarizeCandidates(
       context: AutomatedActionPlanningContext,
       candidates: readonly AutomatedActionCandidate[],
@@ -446,7 +468,11 @@ export function generateRolloutLabeledDataset(
     skippedNoActor: 0,
     skippedInsufficientVerifiedCandidates: 0,
     skippedForcedCandidateFailed: 0,
+    oracleFullDeckDecisions: 0,
   };
+  const teacherInformationPolicy: StrategyInformationPolicy =
+    options.teacher.informationPolicy ?? "oracle";
+  const opponentKnowledgeSourceCounts: Record<string, number> = {};
   const valueDist: Record<string, number> = { "-1": 0, "0": 0, "1": 0 };
   const advantageDist: Record<string, number> = {};
   const selectedFamilyDist: Record<string, number> = {};
@@ -628,6 +654,13 @@ export function generateRolloutLabeledDataset(
       }
 
       const bestCandidate = valued[bestIndex]!.candidate;
+      const decisionPolicy = trace.informationPolicy ?? teacherInformationPolicy;
+      const decisionKnowledgeSource = trace.opponentKnowledgeSource;
+      opponentKnowledgeSourceCounts[decisionKnowledgeSource ?? "unknown"] =
+        (opponentKnowledgeSourceCounts[decisionKnowledgeSource ?? "unknown"] ?? 0) + 1;
+      if (decisionKnowledgeSource === "full-deck") {
+        counters.oracleFullDeckDecisions += 1;
+      }
       const record: RolloutDecisionRecord = {
         matchId,
         seed,
@@ -638,6 +671,8 @@ export function generateRolloutLabeledDataset(
         turnNumber: trace.turnNumber,
         reward: advantage,
         selectedStableKey: bestCandidate.stableKey,
+        ...(decisionPolicy ? { informationPolicy: decisionPolicy } : {}),
+        ...(decisionKnowledgeSource ? { opponentKnowledgeSource: decisionKnowledgeSource } : {}),
         candidates: valued.map((entry, i) => ({
           stableKey: entry.candidate.stableKey,
           family: entry.candidate.family,
@@ -682,6 +717,11 @@ export function generateRolloutLabeledDataset(
     metadataPath,
     diagnosticsPath,
     teacherId,
+    informationPolicy: teacherInformationPolicy,
+    continuationStrategyId: teacherId,
+    promotionEligible:
+      teacherInformationPolicy === "fair" && counters.oracleFullDeckDecisions === 0,
+    opponentKnowledgeSourceCounts,
     gamesPlayed,
     gameIndexes,
     seeds,
@@ -705,8 +745,9 @@ export function generateRolloutLabeledDataset(
     metadataPath,
     JSON.stringify(
       {
-        schemaVersion: "lorcana-rollout-dataset-v2",
+        schemaVersion: "lorcana-rollout-dataset-v3",
         seedPrefix: options.seedPrefix,
+        rolloutTeacherStrategyId: teacherId,
         deckIds: options.decks.map((deck) => deck.id),
         candidatesPerDecision,
         maxLabelsPerGame,
@@ -734,6 +775,14 @@ export function renderRolloutDatasetReport(result: GenerateRolloutDatasetResult)
   lines.push(`# Rollout dataset shard ${result.shardIndex}/${result.shardCount}`);
   lines.push("");
   lines.push(`- Teacher: ${result.teacherId}`);
+  lines.push(
+    `- Information policy: **${result.informationPolicy}** ` +
+      `(promotionEligible=${result.promotionEligible}, ` +
+      `oracleFullDeckDecisions=${result.counters.oracleFullDeckDecisions})`,
+  );
+  lines.push(
+    `- Opponent knowledge sources: ${JSON.stringify(result.opponentKnowledgeSourceCounts)}`,
+  );
   lines.push(`- Games: ${result.gamesPlayed} (indexes ${result.gameIndexes.join(", ")})`);
   lines.push(`- gameStart=${result.gameStart} gameStride=${result.gameStride}`);
   lines.push(`- Records: **${result.totalRecords}** (${result.recordsPerGame.toFixed(2)}/game)`);

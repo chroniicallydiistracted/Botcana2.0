@@ -2,6 +2,7 @@ import {
   bestDeckAwareLoreRaceAutomatedActionStrategy,
   bestDeckAwareOracleLoreRaceAutomatedActionStrategy,
   deckAwareLoreRaceAutomatedActionStrategy,
+  deckAwareLoreRaceFairAutomatedActionStrategy,
 } from "./deck-aware-strategy";
 import { DECK_AWARE_COLOR_PAIR_IDS } from "./deck-profile";
 import {
@@ -27,6 +28,7 @@ export interface AutomatedActionStrategyOption {
 }
 
 export const DECK_AWARE_LORE_RACE_STRATEGY_ID = "deck-aware-lore-race";
+export const DECK_AWARE_LORE_RACE_FAIR_STRATEGY_ID = "deck-aware-lore-race-fair";
 export const DEFAULT_AUTOMATED_ACTION_STRATEGY_ID = DECK_AWARE_LORE_RACE_STRATEGY_ID;
 export const BEST_DECK_AWARE_LORE_RACE_STRATEGY_ID = "best-deck-aware-lore-race";
 export const BEST_DECK_AWARE_ORACLE_LORE_RACE_STRATEGY_ID = "best-deck-aware-oracle-lore-race";
@@ -42,6 +44,17 @@ export const AUTOMATED_ACTION_STRATEGIES: readonly AutomatedActionStrategyOption
       "Uses deck color, matchup, and per-card weighting for mulligans, inking, and target selection.",
     strategy: deckAwareLoreRaceAutomatedActionStrategy,
     supportedActorColorPairs: DECK_AWARE_COLOR_PAIR_IDS,
+  },
+  {
+    // No `supportedActorColorPairs`: this is an ML-only strategy selected explicitly via the
+    // information-policy resolver, never via color-pair auto-upgrade (which would otherwise
+    // shadow the default deck-aware-lore-race base — mirrors best-deck-aware-lore-race).
+    id: DECK_AWARE_LORE_RACE_FAIR_STRATEGY_ID,
+    label: "Deck-aware lore race (fair)",
+    description:
+      "Competition-legal twin of deck-aware lore race: identical scoring, but opponent deck knowledge is reconstructed from public zones only (no hidden-information Oracle access). Official Botcana ML baseline/champion/teacher.",
+    parentStrategyId: DECK_AWARE_LORE_RACE_STRATEGY_ID,
+    strategy: deckAwareLoreRaceFairAutomatedActionStrategy,
   },
   {
     id: BEST_DECK_AWARE_LORE_RACE_STRATEGY_ID,

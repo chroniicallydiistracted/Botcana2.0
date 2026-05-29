@@ -15,10 +15,15 @@
  *
  * Lorcanito remains the sole rules authority; both strategies only re-rank engine candidates.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import type { AutomatedActionSearchCaps, AutomatedActionStrategy, PlayerId } from "@tcg/lorcana-engine";
+import type {
+  AutomatedActionSearchCaps,
+  AutomatedActionStrategy,
+  PlayerId,
+  StrategyInformationPolicy,
+} from "@tcg/lorcana-engine";
 
 import { simulateAutomatedDeckMatch } from "./strategy-suite.js";
 import type { StrategyMatchSummary } from "./strategy-suite.js";
@@ -78,6 +83,11 @@ export interface RunBalancedEvaluationOptions {
   minGamesGate?: number;
   /** Diagnostic-regression gate (off by default for cheap smoke runs). */
   diagnostics?: DiagnosticGateConfig;
+  /**
+   * When true (official promotion runs), the gate FAILS if either strategy is Oracle or if any
+   * decision observed full-deck (Oracle) opponent knowledge. Guarantees competition-legal eval.
+   */
+  requireFair?: boolean;
   outputJsonPath?: string;
   outputMarkdownPath?: string;
   /** Optional progress callback (gameIndex, totalGames). */
@@ -107,6 +117,16 @@ export interface BalancedEvaluationGameResult extends GameAssignment {
 export interface BalancedEvaluationReport {
   learnedId: string;
   championId: string;
+  /** Information policy of the learned strategy ("fair" = competition-legal). */
+  learnedStrategyPolicy: StrategyInformationPolicy;
+  /** Information policy of the champion/baseline strategy ("fair" = competition-legal). */
+  championStrategyPolicy: StrategyInformationPolicy;
+  /** True when both strategies are Fair (competition-legal eval). */
+  fairEvaluation: boolean;
+  /** Per-decision opponent-knowledge-source tally read from the game traces. */
+  opponentKnowledgeSourceCounts: Record<string, number>;
+  /** Decisions that observed full-deck (Oracle) knowledge. Must be 0 in an official Fair eval. */
+  oracleFullDeckDecisions: number;
   seedPrefix: string;
   deckIds: string[];
   totalGames: number;
@@ -140,6 +160,7 @@ export interface BalancedEvaluationReport {
     minGamesPass: boolean;
     noDeadlockPass: boolean;
     completionPass: boolean;
+    fairnessPass: boolean;
     diagnosticsMode: DiagnosticGateMode;
     diagnosticsChecked: boolean;
     diagnosticsPass: boolean;
@@ -267,6 +288,8 @@ export function runBalancedEvaluation(
     player_two: { games: 0, wins: 0 },
   };
   const fixture: Record<string, { games: number; wins: number }> = {};
+  const opponentKnowledgeSourceCounts: Record<string, number> = {};
+  let oracleFullDeckDecisions = 0;
 
   const start = performance.now();
 
@@ -315,6 +338,24 @@ export function runBalancedEvaluation(
     actorResolution += summary.diagnosticCounts.actorResolution;
     totalDiagnostics += summary.diagnosticCounts.total;
 
+    // Tally opponent-knowledge-source from this game's decision traces (auditability: prove no
+    // full-deck/Oracle access leaks into an official Fair eval).
+    try {
+      const traceContent = readFileSync(summary.artifactPaths.strategyDecisions, "utf8").trim();
+      if (traceContent) {
+        for (const line of traceContent.split("\n")) {
+          if (!line) continue;
+          const trace = JSON.parse(line) as { opponentKnowledgeSource?: string };
+          const source = trace.opponentKnowledgeSource ?? "unknown";
+          opponentKnowledgeSourceCounts[source] =
+            (opponentKnowledgeSourceCounts[source] ?? 0) + 1;
+          if (source === "full-deck") oracleFullDeckDecisions += 1;
+        }
+      }
+    } catch {
+      // Trace file may be absent (no artifactRoot); tallies stay best-effort.
+    }
+
     seat[assignment.learnedSeat].games += 1;
     if (learnedWon) seat[assignment.learnedSeat].wins += 1;
     const fixtureRecord = (fixture[assignment.learnedDeckId] ??= { games: 0, wins: 0 });
@@ -357,9 +398,20 @@ export function runBalancedEvaluation(
   const rateTolerance = diagConfig.rateTolerance ?? 0.25;
   const rateSlack = diagConfig.rateSlackPerGame ?? 0.5;
 
+  const learnedStrategyPolicy: StrategyInformationPolicy =
+    options.learned.strategy.informationPolicy ?? "oracle";
+  const championStrategyPolicy: StrategyInformationPolicy =
+    options.champion.strategy.informationPolicy ?? "oracle";
+  const fairEvaluation =
+    learnedStrategyPolicy === "fair" &&
+    championStrategyPolicy === "fair" &&
+    oracleFullDeckDecisions === 0;
+
   const winRatePass = learnedWinRate >= winRateGate;
   const minGamesPass = totalGames >= minGamesGate;
   const noDeadlockPass = deadlocks === 0;
+  // Competition-legal gate: official promotion runs MUST be Fair end-to-end.
+  const fairnessPass = options.requireFair !== true || fairEvaluation;
 
   // Completion gate: absolute floor, and (baseline mode) no material drop vs control.
   const completionFloor =
@@ -426,10 +478,21 @@ export function runBalancedEvaluation(
       }
     }
   }
+  if (!fairnessPass) {
+    reasons.push(
+      `not competition-legal: learned=${learnedStrategyPolicy}, champion=${championStrategyPolicy}, ` +
+        `fullDeckDecisions=${oracleFullDeckDecisions} (PROMOTION requires Fair end-to-end)`,
+    );
+  }
   if (reasons.length === 0) reasons.push("all gate conditions satisfied");
 
   const gatePass =
-    winRatePass && minGamesPass && noDeadlockPass && completionPass && diagnosticsPass;
+    winRatePass &&
+    minGamesPass &&
+    noDeadlockPass &&
+    completionPass &&
+    diagnosticsPass &&
+    fairnessPass;
 
   const fixtureBreakdown: BalancedEvaluationReport["fixtureBreakdown"] = {};
   for (const [deckId, record] of Object.entries(fixture)) {
@@ -443,6 +506,11 @@ export function runBalancedEvaluation(
   const report: BalancedEvaluationReport = {
     learnedId: options.learned.id,
     championId: options.champion.id,
+    learnedStrategyPolicy,
+    championStrategyPolicy,
+    fairEvaluation,
+    opponentKnowledgeSourceCounts,
+    oracleFullDeckDecisions,
     seedPrefix: options.seedPrefix,
     deckIds: options.decks.map((deck) => deck.id),
     totalGames,
@@ -487,6 +555,7 @@ export function runBalancedEvaluation(
       minGamesPass,
       noDeadlockPass,
       completionPass,
+      fairnessPass,
       diagnosticsMode,
       diagnosticsChecked,
       diagnosticsPass,
@@ -517,6 +586,15 @@ export function renderEvaluationMarkdown(report: BalancedEvaluationReport): stri
   lines.push(`- Decks: ${report.deckIds.join(", ")}`);
   lines.push(`- Seed prefix: \`${report.seedPrefix}\``);
   lines.push(`- Total games: **${report.totalGames}** (deck-balanced, seat-swapped)`);
+  lines.push("");
+  lines.push("## Information policy (competition-legal audit)");
+  lines.push(`- Learned strategy policy: **${report.learnedStrategyPolicy}**`);
+  lines.push(`- Champion strategy policy: **${report.championStrategyPolicy}**`);
+  lines.push(`- Fair (competition-legal) evaluation: **${report.fairEvaluation ? "YES" : "NO"}**`);
+  lines.push(
+    `- Opponent knowledge sources: ${JSON.stringify(report.opponentKnowledgeSourceCounts)}`,
+  );
+  lines.push(`- Full-deck (Oracle) decisions: ${report.oracleFullDeckDecisions}`);
   lines.push("");
   lines.push("## Result");
   lines.push("");
@@ -553,6 +631,7 @@ export function renderEvaluationMarkdown(report: BalancedEvaluationReport): stri
   lines.push(`- Min-games gate (≥ ${report.gate.minGamesGate}): ${report.gate.minGamesPass ? "PASS" : "FAIL"}`);
   lines.push(`- No-deadlock gate: ${report.gate.noDeadlockPass ? "PASS" : "FAIL"}`);
   lines.push(`- Completion gate: ${report.gate.completionPass ? "PASS" : "FAIL"}`);
+  lines.push(`- Competition-legal (Fair) gate: ${report.gate.fairnessPass ? "PASS" : "FAIL"}`);
   lines.push(
     `- Diagnostic-regression gate (mode=${report.gate.diagnosticsMode}): ` +
       (report.gate.diagnosticsChecked ? (report.gate.diagnosticsPass ? "PASS" : "FAIL") : "not enforced"),

@@ -265,6 +265,49 @@ def reward_distribution(rewards: List[float]) -> Dict[str, int]:
     return dist
 
 
+def information_policy_provenance(records: List[dict]) -> Dict[str, object]:
+    """Aggregate the competition-legal information-policy provenance of the training data.
+
+    Each record (from ml-selfplay-datagen.ts / ml-rollout-datagen.ts) carries `informationPolicy`
+    ("fair" | "oracle") and `opponentKnowledgeSource` ("public-zones" | "none" | "full-deck").
+    Fair is the only competition-legal policy. We collapse the observed set into a single
+    `trainingInformationPolicy` ("fair" | "oracle" | "mixed" | "unknown") and compute a
+    `promotionEligible` flag the TS eval gate enforces before promotion.
+    """
+    policies = set()
+    knowledge_counts: Dict[str, int] = {}
+    saw_full_deck = False
+    for record in records:
+        policy = record.get("informationPolicy")
+        if isinstance(policy, str):
+            policies.add(policy)
+        source = record.get("opponentKnowledgeSource")
+        if isinstance(source, str):
+            knowledge_counts[source] = knowledge_counts.get(source, 0) + 1
+            if source == "full-deck":
+                saw_full_deck = True
+
+    if not policies:
+        training_policy = "unknown"
+    elif len(policies) == 1:
+        training_policy = next(iter(policies))
+    else:
+        training_policy = "mixed"
+
+    saw_oracle = "oracle" in policies
+    promotion_eligible = (
+        training_policy == "fair" and not saw_oracle and not saw_full_deck
+    )
+    return {
+        "trainingInformationPolicy": training_policy,
+        "observedInformationPolicies": sorted(policies),
+        "opponentKnowledgeSourceCounts": knowledge_counts,
+        "sawOracle": saw_oracle,
+        "sawFullDeckOpponentKnowledge": saw_full_deck,
+        "promotionEligible": promotion_eligible,
+    }
+
+
 def selected_family_distribution(records: List[dict]) -> Dict[str, int]:
     dist: Dict[str, int] = {}
     for record in records:
@@ -373,6 +416,12 @@ def main() -> None:
         for name, idx in feature_index.items()
         if abs(weights[idx]) > 1e-9
     }
+    provenance = information_policy_provenance(records)
+    sys.stderr.write(
+        f"information policy: trainingInformationPolicy={provenance['trainingInformationPolicy']} "
+        f"promotionEligible={provenance['promotionEligible']} "
+        f"opponentKnowledge={provenance['opponentKnowledgeSourceCounts']}\n"
+    )
     weights_file = {
         "schemaVersion": FEATURE_SCHEMA_VERSION,
         "bias": 0.0,
@@ -391,6 +440,15 @@ def main() -> None:
             },
             "featureCount": len(feature_index),
             "nonZeroFeatureCount": len(features),
+            # Competition-legal provenance consumed by ml-information-policy.ts /
+            # assertWeightsPromotionEligible: Oracle / mixed / full-deck data can never be promoted.
+            "trainingInformationPolicy": provenance["trainingInformationPolicy"],
+            "promotionEligible": provenance["promotionEligible"],
+            "sawOracle": provenance["sawOracle"],
+            "sawFullDeckOpponentKnowledge": provenance["sawFullDeckOpponentKnowledge"],
+            "observedInformationPolicies": provenance["observedInformationPolicies"],
+            "opponentKnowledgeSourceCounts": provenance["opponentKnowledgeSourceCounts"],
+            "trainingDataPaths": list(args.data),
         },
     }
     with open(args.out, "w", encoding="utf-8") as handle:
@@ -424,6 +482,7 @@ def main() -> None:
             "valTop3": accuracy_at_k(val_decisions, weights, 3) if val_decisions else None,
         },
         "rewardDistribution": reward_distribution(all_rewards),
+        "informationPolicyProvenance": provenance,
         "selectedFamilyDistribution": selected_family_distribution(records),
         "weightSummary": weight_summary(feature_index, weights),
         "shards": list(args.data),
