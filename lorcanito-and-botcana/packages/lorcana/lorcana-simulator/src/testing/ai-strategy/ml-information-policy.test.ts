@@ -138,11 +138,33 @@ describe("assertWeightsPromotionEligible — Oracle weights cannot be promoted",
     );
   });
 
-  it("PROMOTION warns (does not throw) on pre-provenance weights", () => {
+  it("PROMOTION HARD-rejects pre-provenance / missing-provenance weights", () => {
+    expect(() =>
+      assertWeightsPromotionEligible({ weightsFile: noProvenanceWeights, promotion: true }),
+    ).toThrow(/no\/unknown training information-policy provenance/);
+  });
+
+  it("PROMOTION rejects weights with trainingInformationPolicy=unknown", () => {
+    const unknownWeights = parseLinearPolicyWeightsFile({
+      features: {},
+      metadata: { trainingInformationPolicy: "unknown" },
+    });
+    expect(() =>
+      assertWeightsPromotionEligible({ weightsFile: unknownWeights, promotion: true }),
+    ).toThrow(/no\/unknown training information-policy provenance/);
+  });
+
+  it("outside promotion, missing provenance only WARNS (does not throw)", () => {
     const result = assertWeightsPromotionEligible({
       weightsFile: noProvenanceWeights,
-      promotion: true,
+      promotion: false,
     });
-    expect(result.warning).toMatch(/no training information-policy provenance/);
+    expect(result.warning).toMatch(/no\/unknown training information-policy provenance/);
+  });
+
+  it("outside promotion, Fair provenance is silent (no warning)", () => {
+    expect(
+      assertWeightsPromotionEligible({ weightsFile: fairWeights, promotion: false }),
+    ).toEqual({});
   });
 });

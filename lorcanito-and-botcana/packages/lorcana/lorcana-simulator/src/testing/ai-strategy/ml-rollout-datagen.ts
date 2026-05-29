@@ -802,7 +802,8 @@ export function renderRolloutDatasetReport(result: GenerateRolloutDatasetResult)
   lines.push("## Rollout endings");
   lines.push(
     `- completed ${c.rolloutCompleted}, noWinner ${c.rolloutNoWinner}, ` +
-      `blocked ${c.rolloutBlocked}, repeatedStateStop ${c.rolloutRepeatedStateStop}`,
+      `stepCap ${c.rolloutStepCap}, blocked ${c.rolloutBlocked}, ` +
+      `repeatedStateStop ${c.rolloutRepeatedStateStop}`,
   );
   lines.push("");
   lines.push("## Label quality");

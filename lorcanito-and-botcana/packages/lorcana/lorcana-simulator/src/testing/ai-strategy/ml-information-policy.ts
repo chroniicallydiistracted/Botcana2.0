@@ -166,21 +166,44 @@ export function readWeightsPolicyProvenance(
 }
 
 /**
- * Throw if the given weights file may not be promoted. A promotion run rejects weights whose
- * training provenance indicates Oracle / full-deck data, or whose metadata explicitly marks the
- * weights as `promotionEligible: false`. Weights with NO provenance are allowed through with a
- * warning string (returned), because they predate provenance stamping and must be re-trained on
- * Fair data before they can be trusted for real promotion — the caller decides how strict to be.
+ * Throw if the given weights file may not be promoted.
+ *
+ * Under `PROMOTION=1` this is a HARD gate — it rejects weights whose provenance is Oracle /
+ * mixed / full-deck / `promotionEligible:false`, **and also rejects weights with missing or
+ * unknown provenance**. The missing-provenance rejection is the safety-critical case: old
+ * Oracle-trained weights predate provenance stamping, so "no provenance" must be treated as
+ * untrusted and blocked, never silently promoted.
+ *
+ * Outside promotion (smoke / research) the same missing/unknown provenance only produces a
+ * non-fatal `warning` so exploratory runs are not blocked.
  */
 export function assertWeightsPromotionEligible(args: {
   weightsFile: LinearCandidatePolicyWeightsFile;
   promotion: boolean;
 }): { warning?: string } {
+  const provenance = readWeightsPolicyProvenance(args.weightsFile);
+  const hasProvenance =
+    provenance.trainingInformationPolicy !== undefined ||
+    provenance.promotionEligible !== undefined ||
+    provenance.sawOracle !== undefined ||
+    provenance.sawFullDeckOpponentKnowledge !== undefined;
+  const missingOrUnknownPolicy =
+    provenance.trainingInformationPolicy === undefined ||
+    provenance.trainingInformationPolicy === "unknown";
+
   if (!args.promotion) {
+    if (!hasProvenance || missingOrUnknownPolicy) {
+      return {
+        warning:
+          "weights metadata has no/unknown training information-policy provenance (pre-provenance " +
+          "or research artifact). Treat as unverified: re-train on Fair shards to obtain " +
+          "promotion-eligible provenance before any PROMOTION=1 run.",
+      };
+    }
     return {};
   }
-  const provenance = readWeightsPolicyProvenance(args.weightsFile);
 
+  // --- PROMOTION=1: hard gate ---
   if (provenance.promotionEligible === false) {
     throw new Error(
       "PROMOTION=1 rejected: weights metadata marks promotionEligible=false (trained from " +
@@ -205,13 +228,13 @@ export function assertWeightsPromotionEligible(args: {
         "knowledge records. Re-train on Fair-only shards before promotion.",
     );
   }
-
-  if (provenance.trainingInformationPolicy === undefined) {
-    return {
-      warning:
-        "weights metadata has no training information-policy provenance (pre-provenance artifact). " +
-        "Treat as unverified: re-train on Fair shards to obtain promotion-eligible provenance.",
-    };
+  if (!hasProvenance || missingOrUnknownPolicy) {
+    throw new Error(
+      "PROMOTION=1 rejected: weights have no/unknown training information-policy provenance " +
+        "(missing trainingInformationPolicy). Old Oracle-trained weights predate provenance " +
+        "stamping and must be re-trained on Fair shards before they can be promoted.",
+    );
   }
+  // trainingInformationPolicy === "fair" with no disqualifier → eligible.
   return {};
 }

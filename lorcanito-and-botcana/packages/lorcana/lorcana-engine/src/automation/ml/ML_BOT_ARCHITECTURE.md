@@ -52,11 +52,40 @@ deck, hand, or unrevealed cards unless they have become public through game acti
 - `assertWeightsPromotionEligible` (`ml-information-policy.ts`) makes `PROMOTION=1` **reject**
   Oracle-trained / mixed / full-deck-tainted weights.
 
-### Status: Phase 3A is PAUSED until Fair rerun artifacts exist
+### Status: Phase 3A infrastructure BUILT + smoke-proven; large Fair run pending
 All prior Phase-1 / Phase-1.5 results were generated with the Oracle `deck-aware-lore-race`
 teacher (`opponentKnowledgeSource: "full-deck"`). **Those results are research-only and are NOT
 valid competition-legal promotion evidence.** Phase 3A (parallel rollout workers → train →
-promote) must run on freshly-generated **Fair** shards.
+promote) runs on freshly-generated **Fair** shards only.
+
+Phase 3A pipeline (all Fair-default, segment-separated, never consumes old Oracle artifacts):
+- `ai-strategy/ml-phase3a-runner.ts` — launches N deterministic `ml-rollout-cli.ts` workers
+  (`WORKERS`/`SHARD_COUNT`, `GAMES`, `DECKS`, `TOPN`, `MAXLABELS`, `LABELPROB`, `SEED`, `OUTDIR`,
+  `ROLLOUT_MAX_STEPS`, `MAIN_MAX_STEPS`), each a unique `SHARD_INDEX` over a shared schedule
+  (`gameStart=i`, `gameStride=N`) → disjoint gameIndexes/seeds/matchIds; then auto-aggregates.
+- `ai-strategy/ml-rollout-aggregate.ts` (+`-cli.ts`) — `aggregateRolloutShards()` merges shard
+  JSONL and HARD-fails unless every shard is Fair (`informationPolicy:"fair"`,
+  `promotionEligible:true`, `oracleFullDeckDecisions:0`, no `full-deck`), sharding is disjoint
+  (no dup gameIndexes/seeds/matchIds; union == sum), forced integrity is clean
+  (`mismatch==0`, `executionFailed==0`; `missing>0` WARNS unless `STRICT_MISSING=1`), and
+  `totalRecords >= MIN_RECORDS`. Writes `aggregate.jsonl(.meta.json/.report.md)`.
+
+Official first serious Phase 3A run:
+```
+WORKERS=8 GAMES=2000 DECKS=4 TOPN=4 MAXLABELS=10 LABELPROB=0.5 SEED=phase3a \
+  OUTDIR=.artifacts/ml-phase3 bun src/testing/ai-strategy/ml-phase3a-runner.ts
+python .../train_policy.py --data .artifacts/ml-phase3/fair/aggregate/aggregate.jsonl \
+  --out .artifacts/ml-phase3/fair/weights.json --metrics .artifacts/ml-phase3/fair/metrics.json \
+  --baseline-mode none --min-records 2000
+# Generate the Fair baseline-mirror diagnostic eval (champion-vs-champion) once, then:
+PROMOTION=1 INFORMATION_POLICY=fair DIAGNOSTIC_BASELINE=<fair-mirror-eval.json> \
+  WEIGHTS=.artifacts/ml-phase3/fair/weights.json bun src/testing/ai-strategy/ml-eval-cli.ts
+```
+A 2-worker smoke (`.artifacts/ml-phase3/fair-smoke/`) proved the full path end-to-end
+(disjoint shards {0,2,4,6}/{1,3,5,7}, Fair aggregate, Fair-provenance weights, Fair eval,
+PROMOTION rejects Oracle + missing-provenance weights before any game). The data-rich linear
+capacity verdict is still **open** — the smoke is intentionally tiny (17 records). Do NOT start
+Phase 2 until a data-rich Fair run is evaluated through the diagnostics-enforced gate.
 
 ### Official Fair commands
 ```
@@ -404,6 +433,26 @@ Why this is fastest *and* strongest while preserving parity:
   shared value head. Export ONNX; add `ml/onnx-candidate-policy.ts` implementing
   `AutomatedActionStrategy` via `onnxruntime-node` (in-process, batched per decision).
 - Fair/oracle controlled by `informationPolicy`.
+
+Phase 3A — Parallel Fair rollout-label generation
+- Build a rollout worker/runner around ml-rollout-cli.ts or generateRolloutLabeledDataset.
+- N workers, one Lorcanito engine per process.
+- Each worker uses SHARD_INDEX / SHARD_COUNT over the shared Fair schedule.
+- Each shard writes JSONL + metadata + diagnostics.
+- Aggregate Fair shards only.
+- Train linear policy with train_policy.py --baseline-mode none.
+- Re-run the Fair diagnostics-enforced promotion gate.
+
+Phase 3B — Data-rich linear policy evaluation
+- If data-rich Fair linear policy clears ≥55%, promote.
+- If it ties/fails despite thousands of labels, then the bottleneck is likely model capacity.
+
+Phase 3C — Throughput optimization
+- Only optimize planner hot paths if worker scaling is not enough.
+- Candidate optimizations: cache buildRegistryFromMatchState, reuse planning board within a decision, profile planner validation/enumeration.
+
+Phase 2 — Neural policy/value
+- Begin only after data-rich Fair linear policy fails to clear the gate.
 
 **Phase 3 — Throughput**
 - `ml/selfplay-runner.ts`: N worker processes (one engine each), each running the harness
