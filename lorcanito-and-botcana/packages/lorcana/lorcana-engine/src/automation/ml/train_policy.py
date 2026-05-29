@@ -246,6 +246,18 @@ def reward_distribution(rewards: List[float]) -> Dict[str, int]:
     return dist
 
 
+def selected_family_distribution(records: List[dict]) -> Dict[str, int]:
+    dist: Dict[str, int] = {}
+    for record in records:
+        if len(record.get("candidates", [])) < 2:
+            continue
+        selected = next((c for c in record["candidates"] if c.get("selected")), None)
+        family = selected.get("family") if selected else None
+        if isinstance(family, str):
+            dist[family] = dist.get(family, 0) + 1
+    return dist
+
+
 def weight_summary(
     feature_index: Dict[str, int], weights: np.ndarray, top: int = 12
 ) -> Dict[str, List[Tuple[str, float]]]:
@@ -278,6 +290,17 @@ def main() -> None:
         default=0.5,
         help="Prior toward the baseline ordering, written into weights.json for the TS strategy.",
     )
+    parser.add_argument(
+        "--min-records",
+        type=int,
+        default=200,
+        help="Refuse to train on fewer valid records than this unless --allow-small-data is set.",
+    )
+    parser.add_argument(
+        "--allow-small-data",
+        action="store_true",
+        help="Permit training below --min-records (smoke runs / deliberately tiny datasets).",
+    )
     args = parser.parse_args()
 
     raw_records = load_records(args.data)
@@ -290,8 +313,16 @@ def main() -> None:
             continue
         records.append(record)
     sys.stderr.write(
-        f"loaded {len(raw_records)} records ({invalid} invalid dropped, {len(records)} valid)\n"
+        f"loaded {len(raw_records)} records ({invalid} invalid dropped, {len(records)} valid) "
+        f"from {len(args.data)} shard(s)\n"
     )
+
+    if len(records) < args.min_records and not args.allow_small_data:
+        sys.stderr.write(
+            f"ERROR: only {len(records)} valid records (< --min-records {args.min_records}). "
+            f"Pass --allow-small-data to train anyway.\n"
+        )
+        sys.exit(2)
 
     feature_index = build_feature_index(records)
     train_records, val_records = split_by_match(records, args.val_fraction, args.seed)
@@ -370,7 +401,11 @@ def main() -> None:
             "valTop3": accuracy_at_k(val_decisions, weights, 3) if val_decisions else None,
         },
         "rewardDistribution": reward_distribution(all_rewards),
+        "selectedFamilyDistribution": selected_family_distribution(records),
         "weightSummary": weight_summary(feature_index, weights),
+        "shards": list(args.data),
+        "minRecords": args.min_records,
+        "allowSmallData": args.allow_small_data,
         "config": weights_file["metadata"]["config"],
     }
     metrics_path = args.metrics or (args.out.rsplit(".", 1)[0] + ".metrics.json")

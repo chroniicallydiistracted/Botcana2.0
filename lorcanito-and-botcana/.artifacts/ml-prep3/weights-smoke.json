@@ -1,0 +1,39 @@
+{
+  "baseRankWeight": 0.5,
+  "bias": 0.0,
+  "features": {
+    "axis:mulligan": -1.753508466218848,
+    "axis:none": 0.1682448625430723,
+    "csrc:card-profile": -1.753508466218848,
+    "csrc:generic": -0.041256333195348625,
+    "csrc:opening": 0.694491327216941,
+    "csrc:role": -0.4346342691884798,
+    "family:alterHand": 1.3713209854561973e-05,
+    "family:putCardIntoInkwell": 0.00010073605008245494,
+    "h:familyOrder": 3.6973829775488324e-06,
+    "h:inkDuplicateCount": 0.00010073605008245494,
+    "h:inkLore": 3.7021116737004487,
+    "h:inkUnplayable": 0.00010073605008245494,
+    "h:planOrder": -2.2439033405864643,
+    "hp:familyOrder": -6.115039978680148e-05,
+    "hp:inkDuplicateCount": 0.00010073605008245494,
+    "hp:inkLore": 0.00010073605008245494,
+    "hp:inkUnplayable": 0.00010073605008245494,
+    "hp:planOrder": 1.3713209854561973e-05
+  },
+  "metadata": {
+    "config": {
+      "baseRankWeight": 0.5,
+      "baselineMode": "none",
+      "epochs": 100,
+      "l2": 0.001,
+      "lr": 0.05,
+      "seed": 7,
+      "valFraction": 0.0
+    },
+    "featureCount": 78,
+    "nonZeroFeatureCount": 18,
+    "trainer": "train_policy.py"
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1"
+}

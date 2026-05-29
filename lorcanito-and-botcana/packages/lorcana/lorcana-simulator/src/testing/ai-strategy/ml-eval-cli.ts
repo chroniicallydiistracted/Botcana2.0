@@ -15,7 +15,12 @@ import {
 } from "@tcg/lorcana-engine";
 
 import { DECK_FIXTURES } from "../../lib/features/simulator-devtools/deck-fixtures/index.js";
-import { runBalancedEvaluation } from "./ml-evaluate.js";
+import {
+  extractDiagnosticRates,
+  runBalancedEvaluation,
+  type BalancedEvaluationReport,
+  type DiagnosticGateConfig,
+} from "./ml-evaluate.js";
 import type { DatasetDeckSpec } from "./ml-selfplay-datagen.js";
 
 const weightsPath = process.env.WEIGHTS ?? join(tmpdir(), "lorcana-ml", "phase1", "weights.json");
@@ -26,6 +31,18 @@ const outJson = process.env.OUTJSON ?? join(tmpdir(), "lorcana-ml", "phase1", "e
 const outMd = process.env.OUTMD ?? join(tmpdir(), "lorcana-ml", "phase1", "eval.md");
 const artifactRoot = process.env.ARTIFACTS ?? join(tmpdir(), "lorcana-ml", "phase1", "eval-artifacts");
 const baseRankOverride = process.env.BASERANK ? Number(process.env.BASERANK) : undefined;
+
+// Diagnostic-regression gate: --diagnostic-baseline (DIAGNOSTIC_BASELINE path to a prior eval
+// JSON) → baseline mode; STRICT_DIAGNOSTICS=1 → absolute thresholds; otherwise off (smoke).
+const diagnosticBaselinePath = process.env.DIAGNOSTIC_BASELINE;
+const strictDiagnostics = process.env.STRICT_DIAGNOSTICS === "1";
+let diagnostics: DiagnosticGateConfig = { mode: "off" };
+if (diagnosticBaselinePath) {
+  const prior = JSON.parse(readFileSync(diagnosticBaselinePath, "utf8")) as BalancedEvaluationReport;
+  diagnostics = { mode: "baseline", baseline: extractDiagnosticRates(prior) };
+} else if (strictDiagnostics) {
+  diagnostics = { mode: "absolute" };
+}
 
 const weightsFile = parseLinearPolicyWeightsFile(
   JSON.parse(readFileSync(weightsPath, "utf8")),
@@ -55,6 +72,7 @@ const report = runBalancedEvaluation({
   repeatsPerCell,
   seedPrefix,
   artifactRoot,
+  diagnostics,
   outputJsonPath: outJson,
   outputMarkdownPath: outMd,
   onGame: (i, total) => {

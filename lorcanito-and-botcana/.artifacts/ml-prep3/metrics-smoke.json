@@ -1,0 +1,154 @@
+{
+  "accuracy": {
+    "trainTop1": 0.8571428571428571,
+    "trainTop3": 1.0,
+    "valTop1": null,
+    "valTop3": null
+  },
+  "allowSmallData": true,
+  "candidates": 19,
+  "config": {
+    "baseRankWeight": 0.5,
+    "baselineMode": "none",
+    "epochs": 100,
+    "l2": 0.001,
+    "lr": 0.05,
+    "seed": 7,
+    "valFraction": 0.0
+  },
+  "decisions": {
+    "all": 7,
+    "train": 7,
+    "val": 0
+  },
+  "featureCount": 78,
+  "loss": {
+    "train": 0.3382222619477689,
+    "val": null
+  },
+  "minRecords": 200,
+  "nonZeroFeatureCount": 18,
+  "records": {
+    "invalid": 0,
+    "loaded": 7,
+    "trainSkipped": 0,
+    "valid": 7
+  },
+  "rewardDistribution": {
+    "-1": 0,
+    "0": 0,
+    "1": 2,
+    "other": 5
+  },
+  "schemaVersion": "lorcana-linear-candidate-v1",
+  "selectedFamilyDistribution": {
+    "alterHand": 4,
+    "chooseWhoGoesFirst": 2,
+    "putCardIntoInkwell": 1
+  },
+  "shards": [
+    ".artifacts/ml-prep3/rollout-smoke.jsonl"
+  ],
+  "weightSummary": {
+    "topNegative": [
+      [
+        "h:planOrder",
+        -2.2439033405864643
+      ],
+      [
+        "axis:mulligan",
+        -1.753508466218848
+      ],
+      [
+        "csrc:card-profile",
+        -1.753508466218848
+      ],
+      [
+        "csrc:role",
+        -0.4346342691884798
+      ],
+      [
+        "csrc:generic",
+        -0.041256333195348625
+      ],
+      [
+        "hp:familyOrder",
+        -6.115039978680148e-05
+      ],
+      [
+        "family:activateAbility",
+        0.0
+      ],
+      [
+        "family:challenge",
+        0.0
+      ],
+      [
+        "family:chooseWhoGoesFirst",
+        0.0
+      ],
+      [
+        "family:moveCharacterToLocation",
+        0.0
+      ],
+      [
+        "family:playCard",
+        0.0
+      ],
+      [
+        "family:quest",
+        0.0
+      ]
+    ],
+    "topPositive": [
+      [
+        "h:inkLore",
+        3.7021116737004487
+      ],
+      [
+        "csrc:opening",
+        0.694491327216941
+      ],
+      [
+        "axis:none",
+        0.1682448625430723
+      ],
+      [
+        "hp:inkUnplayable",
+        0.00010073605008245494
+      ],
+      [
+        "hp:inkLore",
+        0.00010073605008245494
+      ],
+      [
+        "hp:inkDuplicateCount",
+        0.00010073605008245494
+      ],
+      [
+        "h:inkUnplayable",
+        0.00010073605008245494
+      ],
+      [
+        "h:inkDuplicateCount",
+        0.00010073605008245494
+      ],
+      [
+        "family:putCardIntoInkwell",
+        0.00010073605008245494
+      ],
+      [
+        "hp:planOrder",
+        1.3713209854561973e-05
+      ],
+      [
+        "family:alterHand",
+        1.3713209854561973e-05
+      ],
+      [
+        "h:familyOrder",
+        3.6973829775488324e-06
+      ]
+    ]
+  }
+}

@@ -15,13 +15,20 @@
  * `train_policy.py --baseline-mode none`, this is supervised policy improvement, not noisy
  * REINFORCE. Lorcanito remains the sole rules authority; rollouts only re-rank/force its own
  * validated candidates.
+ *
+ * Pre-Phase-3 hardening: the forced first action is *verified* (via the engine traceSink) to be
+ * exactly the intended candidate, executed under the SAME search caps that produced the
+ * candidate (`MAIN_SEARCH_CAPS`), so no stableKey mismatch can silently value a different move.
+ * A candidate that is missing/blocked/mismatched/failed is counted as a diagnostic and dropped
+ * — it never receives a baseline-continuation value. Full counters land in the metadata JSON
+ * and a per-decision sidecar (`*.diag.jsonl`). Deterministic game sharding
+ * (`gameStart`/`gameStride`) lets Phase 3 split work without overlap or seed drift.
  */
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import {
   encodeCandidateSummaryFeatures,
-  getLorcanaServerAuthoritativeSnapshot,
   loadLorcanaServerAuthoritativeSnapshot,
   computeAutomatedActionStateFingerprint,
   type AutomatedActionCandidate,
@@ -29,13 +36,18 @@ import {
   type AutomatedActionPlanningContext,
   type AutomatedActionSearchCaps,
   type AutomatedActionStrategy,
+  type CardCatalog,
+  type CardsMaps,
   type LorcanaServer,
+  type LorcanaServerAuthoritativeSnapshot,
   type PlayerId,
 } from "@tcg/lorcana-engine";
 import { getLorcanaCardCatalogSync } from "@tcg/lorcana-cards/cards/sync";
 
 import { createStrategyMatchEngine } from "./strategy-suite.js";
 import type { DatasetDeckSpec, SelfPlayCandidateRecord } from "./ml-selfplay-datagen.js";
+
+type RolloutMatchState = LorcanaServerAuthoritativeSnapshot["state"];
 
 /**
  * Minimal structural view of the decision trace we read off the engine's traceSink. Using a
@@ -46,6 +58,7 @@ interface MinimalDecisionTrace {
   kind: string;
   actorId?: PlayerId;
   turnNumber: number;
+  selectedCandidate?: { stableKey: string };
   orderedCandidates: AutomatedActionCandidateSummary[];
 }
 
@@ -56,7 +69,8 @@ const MAIN_SEARCH_CAPS: Partial<AutomatedActionSearchCaps> = {
   targetCombinationsPerFamily: 48,
   targetPool: 16,
 };
-// Smaller caps for rollout valuation (faster baseline continuation; value is still consistent).
+// Smaller caps for the baseline *continuation* after the forced first action (faster; the
+// forced action itself uses MAIN_SEARCH_CAPS so its candidate set matches the main decision).
 const ROLLOUT_SEARCH_CAPS: Partial<AutomatedActionSearchCaps> = {
   choiceIndices: 8,
   singerCombinations: 16,
@@ -64,44 +78,117 @@ const ROLLOUT_SEARCH_CAPS: Partial<AutomatedActionSearchCaps> = {
   targetPool: 8,
 };
 
+/** Why a forced candidate did or did not receive a value. */
+export type ForcedCandidateStatus =
+  | "selected" // forced candidate present + executed + confirmed as the first action
+  | "missing" // forced stableKey not present in the restored decision's candidate list
+  | "executionFailed" // the forced action's command failed
+  | "blocked" // engine fell back to passTurn/concede instead of acting
+  | "mismatch"; // a different candidate was executed than the one forced
+
+/** How a baseline continuation ended (only meaningful when the forced action was "selected"). */
+export type RolloutEndStatus =
+  | "completed"
+  | "noWinner"
+  | "stepCap"
+  | "blocked"
+  | "repeatedStateStop";
+
+export interface RolloutCandidateRecord extends SelfPlayCandidateRecord {
+  forcedStatus: ForcedCandidateStatus;
+  rolloutEnd?: RolloutEndStatus;
+}
+
 export interface RolloutDecisionRecord {
   matchId: string;
   seed: string;
+  gameIndex: number;
   moveNumber: number;
   actorId: PlayerId;
+  actorSeat: PlayerId;
   turnNumber: number;
   /** Per-decision advantage value(best) - mean(values); always > 0 for emitted records. */
   reward: number;
   selectedStableKey: string;
-  candidates: SelfPlayCandidateRecord[];
+  candidates: RolloutCandidateRecord[];
+}
+
+export interface RolloutDatasetCounters {
+  // Forced-candidate correctness (per candidate evaluated).
+  forcedCandidateAttempted: number;
+  forcedCandidateSelected: number;
+  forcedCandidateMissing: number;
+  forcedCandidateExecutionFailed: number;
+  forcedCandidateBlocked: number;
+  forcedCandidateMismatch: number;
+  // Rollout continuation outcomes (per successfully-forced candidate).
+  rolloutCompleted: number;
+  rolloutNoWinner: number;
+  rolloutStepCap: number;
+  rolloutBlocked: number;
+  rolloutRepeatedStateStop: number;
+  // Label-quality (per decision).
+  eligibleDecisions: number;
+  sampledDecisions: number;
+  emittedRecords: number;
+  noContrastDecisions: number;
+  skippedSingleCandidateDecisions: number;
+  skippedNoTrace: number;
+  skippedNoActor: number;
+  skippedForcedCandidateMissing: number; // decision dropped: <2 candidates could be forced
+  skippedForcedCandidateFailed: number;
+}
+
+export interface RolloutDatasetDistributions {
+  averageCandidatesPerDecision: number;
+  averageRolloutsPerRecord: number;
+  valueDistributionByCandidate: Record<string, number>; // "-1" | "0" | "1"
+  advantageDistribution: Record<string, number>; // bucketed
+  selectedFamilyDistribution: Record<string, number>;
+  candidateFamilyDistribution: Record<string, number>;
+  recordsByDeckPair: Record<string, number>;
+  recordsByActorSeat: Record<string, number>;
+  recordsByTurnNumberBucket: Record<string, number>;
 }
 
 export interface GenerateRolloutDatasetOptions {
   decks: DatasetDeckSpec[];
   teacher: AutomatedActionStrategy;
   teacherId?: string;
+  /** Length of the GLOBAL game schedule (shared across shards). */
   games: number;
   seedPrefix: string;
   outputPath: string;
   metadataPath?: string;
+  diagnosticsPath?: string;
   includeMirrors?: boolean;
-  /** Candidates evaluated per labeled decision (top-N by teacher order). */
   candidatesPerDecision?: number;
-  /** Max labeled decisions per game (bounds rollout cost). */
   maxLabelsPerGame?: number;
-  /** Probability of labeling each eligible decision (deterministic, seeded). */
   labelProbability?: number;
-  /** Step cap for a single rollout continuation. */
   rolloutMaxSteps?: number;
-  /** Step cap for the main game. */
   mainMaxSteps?: number;
+  /** Deterministic sharding: first global game index this shard plays (default 0). */
+  gameStart?: number;
+  /** Deterministic sharding: stride over global game indexes (default 1). */
+  gameStride?: number;
+  /** Optional shard identity for metadata/reporting. */
+  shardIndex?: number;
+  shardCount?: number;
 }
 
 export interface GenerateRolloutDatasetResult {
   outputPath: string;
   metadataPath: string;
+  diagnosticsPath: string;
   teacherId: string;
   gamesPlayed: number;
+  gameIndexes: number[];
+  seeds: string[];
+  matchIds: string[];
+  shardIndex: number;
+  shardCount: number;
+  gameStart: number;
+  gameStride: number;
   totalRecords: number;
   totalRollouts: number;
   recordsPerGame: number;
@@ -109,6 +196,8 @@ export interface GenerateRolloutDatasetResult {
   elapsedSeconds: number;
   gamesPerSecond: number;
   rolloutsPerSecond: number;
+  counters: RolloutDatasetCounters;
+  distributions: RolloutDatasetDistributions;
 }
 
 function splitmix32(seedValue: number): () => number {
@@ -153,39 +242,77 @@ function createForcingStrategy(
   };
 }
 
+interface ForcedRolloutOutcome {
+  forcedStatus: ForcedCandidateStatus;
+  rolloutEnd?: RolloutEndStatus;
+  value: number | null;
+  server: LorcanaServer;
+}
+
 /**
- * Value of forcing `forcedStableKey` at `decisionState`, then baseline play to the end.
- * Returns +1 if `actorId` wins, -1 if it loses, 0 if no winner within the step cap.
- * Deterministic: identical inputs reproduce the exact same rollout.
+ * Restore `decisionState`, force `forcedStableKey` as the first action (verified via traceSink
+ * under MAIN_SEARCH_CAPS so the candidate set matches the main decision), then play out with
+ * the baseline. Returns a value only when the forced candidate was actually the executed move.
+ * Deterministic: identical inputs reproduce the exact same outcome.
  */
-function rolloutCandidateValue(args: {
+function rolloutForcedCandidate(args: {
   rolloutServer: LorcanaServer | undefined;
-  decisionState: unknown;
-  cardsMaps: unknown;
-  catalog: unknown;
+  decisionState: RolloutMatchState;
+  cardsMaps: CardsMaps;
+  catalog: CardCatalog;
   actorId: PlayerId;
   forcedStableKey: string;
   baseline: AutomatedActionStrategy;
   maxSteps: number;
-}): { value: number; server: LorcanaServer } {
+}): ForcedRolloutOutcome {
   const { decisionState, cardsMaps, catalog, actorId, forcedStableKey, baseline, maxSteps } = args;
-  // Restore the decision state into the (reused) rollout server.
-  const server = loadLorcanaServerAuthoritativeSnapshot(
-    { state: structuredClone(decisionState), cardsMaps } as never,
-    catalog as never,
-    args.rolloutServer,
-  );
+  // Full authoritative snapshot; structuredClone makes a private, mutable copy so the rollout
+  // cannot leak state across candidates or mutate the main game. ctx.random is part of state,
+  // so the restore is exactly deterministic.
+  const snapshot: LorcanaServerAuthoritativeSnapshot = {
+    state: structuredClone(decisionState),
+    cardsMaps,
+  };
+  const server = loadLorcanaServerAuthoritativeSnapshot(snapshot, catalog, args.rolloutServer);
 
-  // Force the candidate under test, then play out with the baseline on both sides.
-  server.takeAutomatedActionForCurrentActor({
+  // Force the candidate under test under MAIN_SEARCH_CAPS (same enumeration as the main
+  // decision) and verify via the trace that it was actually the executed first action.
+  const forcedHolder: { trace?: MinimalDecisionTrace } = {};
+  const forcedSink = {
+    push(trace: MinimalDecisionTrace) {
+      forcedHolder.trace = trace;
+    },
+  };
+  const forcedResult = server.takeAutomatedActionForCurrentActor({
     strategy: createForcingStrategy(baseline, forcedStableKey),
-    searchCaps: ROLLOUT_SEARCH_CAPS,
+    traceSink: forcedSink,
+    searchCaps: MAIN_SEARCH_CAPS,
   });
 
+  const forcedTrace: MinimalDecisionTrace | undefined = forcedHolder.trace;
+  const present =
+    forcedTrace?.orderedCandidates.some((candidate) => candidate.stableKey === forcedStableKey) ===
+    true;
+  if (!present) {
+    return { forcedStatus: "missing", value: null, server };
+  }
+  if (forcedResult.fallbackTaken || forcedResult.blocked) {
+    return { forcedStatus: "blocked", value: null, server };
+  }
+  if (!forcedResult.finalResult.success) {
+    return { forcedStatus: "executionFailed", value: null, server };
+  }
+  if (forcedTrace?.selectedCandidate?.stableKey !== forcedStableKey) {
+    return { forcedStatus: "mismatch", value: null, server };
+  }
+
+  // Forced action confirmed. Continue with the baseline on both sides (cheaper caps).
+  let rolloutEnd: RolloutEndStatus = "stepCap";
   let lastFingerprint = "";
   let repeats = 0;
   for (let step = 0; step < maxSteps; step += 1) {
     if (server.getWinner()) {
+      rolloutEnd = "completed";
       break;
     }
     const result = server.takeAutomatedActionForCurrentActor({
@@ -193,13 +320,14 @@ function rolloutCandidateValue(args: {
       searchCaps: ROLLOUT_SEARCH_CAPS,
     });
     if (result.blocked) {
+      rolloutEnd = "blocked";
       break;
     }
-    // Cheap repeated-state guard so a stalled line can't spin to the step cap.
     const fingerprint = computeAutomatedActionStateFingerprint(server.getState());
     if (fingerprint === lastFingerprint) {
       repeats += 1;
       if (repeats >= 6) {
+        rolloutEnd = "repeatedStateStop";
         break;
       }
     } else {
@@ -209,8 +337,13 @@ function rolloutCandidateValue(args: {
   }
 
   const winner = server.getWinner();
+  if (rolloutEnd === "completed" || winner) {
+    rolloutEnd = "completed";
+  } else if (rolloutEnd === "stepCap") {
+    rolloutEnd = "noWinner";
+  }
   const value = winner ? (winner === actorId ? 1 : -1) : 0;
-  return { value, server };
+  return { forcedStatus: "selected", rolloutEnd, value, server };
 }
 
 function buildBalancedSchedule(
@@ -229,32 +362,123 @@ function buildBalancedSchedule(
   return schedule;
 }
 
+/** Global game indexes this shard plays: [gameStart, games) stepping by gameStride. */
+export function resolveShardGameIndexes(
+  games: number,
+  gameStart: number,
+  gameStride: number,
+): number[] {
+  const indexes: number[] = [];
+  for (let g = gameStart; g < games; g += Math.max(1, gameStride)) {
+    indexes.push(g);
+  }
+  return indexes;
+}
+
+function turnBucket(turnNumber: number): string {
+  if (turnNumber <= 3) return "opening(0-3)";
+  if (turnNumber <= 7) return "early(4-7)";
+  if (turnNumber <= 12) return "mid(8-12)";
+  return "late(13+)";
+}
+
+function advantageBucket(advantage: number): string {
+  if (advantage <= 0.34) return "(0,0.34]";
+  if (advantage <= 0.67) return "(0.34,0.67]";
+  if (advantage <= 1.0) return "(0.67,1.0]";
+  return "(1.0,2.0]";
+}
+
 export function generateRolloutLabeledDataset(
   options: GenerateRolloutDatasetOptions,
 ): GenerateRolloutDatasetResult {
   const teacherId = options.teacherId ?? options.teacher.name;
   const metadataPath = options.metadataPath ?? `${options.outputPath}.meta.json`;
+  const diagnosticsPath = options.diagnosticsPath ?? `${options.outputPath}.diag.jsonl`;
   const candidatesPerDecision = options.candidatesPerDecision ?? 4;
   const maxLabelsPerGame = options.maxLabelsPerGame ?? 12;
   const labelProbability = options.labelProbability ?? 0.25;
   const rolloutMaxSteps = options.rolloutMaxSteps ?? 400;
   const mainMaxSteps = options.mainMaxSteps ?? 400;
   const includeMirrors = options.includeMirrors ?? true;
+  const gameStart = options.gameStart ?? 0;
+  const gameStride = Math.max(1, options.gameStride ?? 1);
+  const shardIndex = options.shardIndex ?? 0;
+  const shardCount = options.shardCount ?? 1;
   const schedule = buildBalancedSchedule(options.decks, includeMirrors);
+  if (schedule.length === 0) {
+    throw new Error("generateRolloutLabeledDataset: empty schedule (need >= 1 deck)");
+  }
   const catalog = getLorcanaCardCatalogSync();
+  const gameIndexes = resolveShardGameIndexes(options.games, gameStart, gameStride);
 
   mkdirSync(dirname(options.outputPath), { recursive: true });
   writeFileSync(options.outputPath, "");
+  writeFileSync(diagnosticsPath, "");
 
+  const counters: RolloutDatasetCounters = {
+    forcedCandidateAttempted: 0,
+    forcedCandidateSelected: 0,
+    forcedCandidateMissing: 0,
+    forcedCandidateExecutionFailed: 0,
+    forcedCandidateBlocked: 0,
+    forcedCandidateMismatch: 0,
+    rolloutCompleted: 0,
+    rolloutNoWinner: 0,
+    rolloutStepCap: 0,
+    rolloutBlocked: 0,
+    rolloutRepeatedStateStop: 0,
+    eligibleDecisions: 0,
+    sampledDecisions: 0,
+    emittedRecords: 0,
+    noContrastDecisions: 0,
+    skippedSingleCandidateDecisions: 0,
+    skippedNoTrace: 0,
+    skippedNoActor: 0,
+    skippedForcedCandidateMissing: 0,
+    skippedForcedCandidateFailed: 0,
+  };
+  const valueDist: Record<string, number> = { "-1": 0, "0": 0, "1": 0 };
+  const advantageDist: Record<string, number> = {};
+  const selectedFamilyDist: Record<string, number> = {};
+  const candidateFamilyDist: Record<string, number> = {};
+  const recordsByDeckPair: Record<string, number> = {};
+  const recordsByActorSeat: Record<string, number> = {};
+  const recordsByTurnNumberBucket: Record<string, number> = {};
+
+  const seeds: string[] = [];
+  const matchIds: string[] = [];
   let totalRecords = 0;
   let totalRollouts = 0;
+  let candidatesEvaluatedTotal = 0;
+  let rolloutsInEmittedRecords = 0;
   let completed = 0;
   const start = performance.now();
 
-  for (let gameIndex = 0; gameIndex < options.games; gameIndex += 1) {
+  const recordEnd = (end: RolloutEndStatus): void => {
+    if (end === "completed") counters.rolloutCompleted += 1;
+    else if (end === "noWinner") counters.rolloutNoWinner += 1;
+    else if (end === "stepCap") counters.rolloutStepCap += 1;
+    else if (end === "blocked") counters.rolloutBlocked += 1;
+    else counters.rolloutRepeatedStateStop += 1;
+  };
+  const recordForcedStatus = (status: ForcedCandidateStatus): void => {
+    counters.forcedCandidateAttempted += 1;
+    if (status === "selected") counters.forcedCandidateSelected += 1;
+    else if (status === "missing") counters.forcedCandidateMissing += 1;
+    else if (status === "executionFailed") counters.forcedCandidateExecutionFailed += 1;
+    else if (status === "blocked") counters.forcedCandidateBlocked += 1;
+    else counters.forcedCandidateMismatch += 1;
+  };
+
+  for (const gameIndex of gameIndexes) {
     const pair = schedule[gameIndex % schedule.length]!;
     const seed = `${options.seedPrefix}:${gameIndex}`;
     const matchId = `${options.seedPrefix}-${gameIndex}-${pair.playerOne.id}-vs-${pair.playerTwo.id}`;
+    seeds.push(seed);
+    matchIds.push(matchId);
+    const deckPairKey = `${pair.playerOne.id}__vs__${pair.playerTwo.id}`;
+
     const engine = createStrategyMatchEngine({
       playerOneCards: pair.playerOne.fixture.cards,
       playerTwoCards: pair.playerTwo.fixture.cards,
@@ -267,7 +491,6 @@ export function generateRolloutLabeledDataset(
     let labelsThisGame = 0;
     let moveNumber = 0;
 
-    // Holder object (not a bare `let`) so TS keeps the union type after the closure mutates it.
     const traceHolder: { trace?: MinimalDecisionTrace } = {};
     const traceSink = {
       push(trace: MinimalDecisionTrace) {
@@ -282,12 +505,9 @@ export function generateRolloutLabeledDataset(
       }
 
       // Snapshot BEFORE acting so rollouts branch from this exact decision state.
-      const decisionState = structuredClone(server.getState());
-      const willLabel =
-        labelsThisGame < maxLabelsPerGame && rng() < labelProbability;
+      const decisionState = structuredClone(server.getState()) as RolloutMatchState;
+      const willLabel = labelsThisGame < maxLabelsPerGame && rng() < labelProbability;
 
-      // Reset carries the union type so the post-call read isn't narrowed to `undefined`
-      // (the engine writes the trace via the sink closure, which CFA can't see).
       traceHolder.trace = undefined as MinimalDecisionTrace | undefined;
       server.takeAutomatedActionForCurrentActor({
         strategy: options.teacher,
@@ -296,22 +516,44 @@ export function generateRolloutLabeledDataset(
       });
       moveNumber += 1;
 
-      const trace = traceHolder.trace;
-      if (
-        !willLabel ||
-        !trace ||
-        trace.kind !== "execution" ||
-        !trace.actorId ||
-        trace.orderedCandidates.length < 2
-      ) {
+      if (!willLabel) {
         continue;
       }
+      counters.sampledDecisions += 1;
+
+      const trace = traceHolder.trace;
+      if (!trace || trace.kind !== "execution") {
+        counters.skippedNoTrace += 1;
+        continue;
+      }
+      if (!trace.actorId) {
+        counters.skippedNoActor += 1;
+        continue;
+      }
+      if (trace.orderedCandidates.length < 2) {
+        counters.skippedSingleCandidateDecisions += 1;
+        continue;
+      }
+      counters.eligibleDecisions += 1;
 
       const actorId = trace.actorId;
+      const actorSeat = actorId;
       const topN = trace.orderedCandidates.slice(0, candidatesPerDecision);
-      const values: number[] = [];
+      candidatesEvaluatedTotal += topN.length;
+
+      // Value only candidates whose forced first action was verified as that exact candidate.
+      const valued: Array<{ candidate: AutomatedActionCandidateSummary; value: number }> = [];
+      const candidateDiag: Array<{
+        stableKey: string;
+        family: string;
+        forcedStatus: ForcedCandidateStatus;
+        rolloutEnd?: RolloutEndStatus;
+        value: number | null;
+      }> = [];
+      let forcedFailureInDecision = false;
+
       for (const candidate of topN) {
-        const outcome = rolloutCandidateValue({
+        const outcome = rolloutForcedCandidate({
           rolloutServer,
           decisionState,
           cardsMaps,
@@ -322,63 +564,139 @@ export function generateRolloutLabeledDataset(
           maxSteps: rolloutMaxSteps,
         });
         rolloutServer = outcome.server;
-        values.push(outcome.value);
         totalRollouts += 1;
+        recordForcedStatus(outcome.forcedStatus);
+        candidateDiag.push({
+          stableKey: candidate.stableKey,
+          family: candidate.family,
+          forcedStatus: outcome.forcedStatus,
+          ...(outcome.rolloutEnd ? { rolloutEnd: outcome.rolloutEnd } : {}),
+          value: outcome.value,
+        });
+        if (outcome.forcedStatus === "selected" && outcome.value !== null) {
+          if (outcome.rolloutEnd) recordEnd(outcome.rolloutEnd);
+          valued.push({ candidate, value: outcome.value });
+        } else {
+          forcedFailureInDecision = true;
+        }
       }
 
-      const meanValue = values.reduce((sum, value) => sum + value, 0) / values.length;
+      // Sidecar per-decision candidate-level rollout status (every sampled, eligible decision).
+      appendFileSync(
+        diagnosticsPath,
+        `${JSON.stringify({ matchId, gameIndex, moveNumber, actorId, turnNumber: trace.turnNumber, candidates: candidateDiag })}\n`,
+        "utf8",
+      );
+
+      labelsThisGame += 1;
+
+      // A decision needs >= 2 *verified* candidate values to define a contrast/advantage.
+      if (valued.length < 2) {
+        if (forcedFailureInDecision) {
+          counters.skippedForcedCandidateFailed += 1;
+        }
+        counters.skippedForcedCandidateMissing += 1;
+        continue;
+      }
+
+      for (const entry of valued) {
+        valueDist[String(entry.value)] = (valueDist[String(entry.value)] ?? 0) + 1;
+        candidateFamilyDist[entry.candidate.family] =
+          (candidateFamilyDist[entry.candidate.family] ?? 0) + 1;
+      }
+
+      const meanValue = valued.reduce((sum, entry) => sum + entry.value, 0) / valued.length;
       let bestIndex = 0;
-      for (let i = 1; i < values.length; i += 1) {
-        if (values[i]! > values[bestIndex]!) {
+      for (let i = 1; i < valued.length; i += 1) {
+        if (valued[i]!.value > valued[bestIndex]!.value) {
           bestIndex = i;
         }
       }
-      const advantage = values[bestIndex]! - meanValue;
-      labelsThisGame += 1;
+      const advantage = valued[bestIndex]!.value - meanValue;
       if (advantage <= 0) {
-        continue; // No contrast among candidates → no learning signal.
+        counters.noContrastDecisions += 1;
+        continue; // No contrast among verified candidates → no learning signal.
       }
 
+      const bestCandidate = valued[bestIndex]!.candidate;
       const record: RolloutDecisionRecord = {
         matchId,
         seed,
+        gameIndex,
         moveNumber,
         actorId,
+        actorSeat,
         turnNumber: trace.turnNumber,
         reward: advantage,
-        selectedStableKey: topN[bestIndex]!.stableKey,
-        candidates: topN.map((candidate, i) => ({
-          stableKey: candidate.stableKey,
-          family: candidate.family,
-          features: encodeCandidateSummaryFeatures(candidate),
+        selectedStableKey: bestCandidate.stableKey,
+        candidates: valued.map((entry, i) => ({
+          stableKey: entry.candidate.stableKey,
+          family: entry.candidate.family,
+          features: encodeCandidateSummaryFeatures(entry.candidate),
           selected: i === bestIndex,
-          value: values[i]!,
+          value: entry.value,
+          forcedStatus: "selected",
         })),
       };
       appendFileSync(options.outputPath, `${JSON.stringify(record)}\n`, "utf8");
       totalRecords += 1;
+      counters.emittedRecords += 1;
+      rolloutsInEmittedRecords += valued.length;
+
+      advantageDist[advantageBucket(advantage)] =
+        (advantageDist[advantageBucket(advantage)] ?? 0) + 1;
+      selectedFamilyDist[bestCandidate.family] =
+        (selectedFamilyDist[bestCandidate.family] ?? 0) + 1;
+      recordsByDeckPair[deckPairKey] = (recordsByDeckPair[deckPairKey] ?? 0) + 1;
+      recordsByActorSeat[actorSeat] = (recordsByActorSeat[actorSeat] ?? 0) + 1;
+      recordsByTurnNumberBucket[turnBucket(trace.turnNumber)] =
+        (recordsByTurnNumberBucket[turnBucket(trace.turnNumber)] ?? 0) + 1;
     }
   }
 
   const elapsedSeconds = (performance.now() - start) / 1000;
+  const gamesPlayed = gameIndexes.length;
+  const distributions: RolloutDatasetDistributions = {
+    averageCandidatesPerDecision:
+      counters.eligibleDecisions > 0 ? candidatesEvaluatedTotal / counters.eligibleDecisions : 0,
+    averageRolloutsPerRecord: totalRecords > 0 ? rolloutsInEmittedRecords / totalRecords : 0,
+    valueDistributionByCandidate: valueDist,
+    advantageDistribution: advantageDist,
+    selectedFamilyDistribution: selectedFamilyDist,
+    candidateFamilyDistribution: candidateFamilyDist,
+    recordsByDeckPair,
+    recordsByActorSeat,
+    recordsByTurnNumberBucket,
+  };
   const result: GenerateRolloutDatasetResult = {
     outputPath: options.outputPath,
     metadataPath,
+    diagnosticsPath,
     teacherId,
-    gamesPlayed: options.games,
+    gamesPlayed,
+    gameIndexes,
+    seeds,
+    matchIds,
+    shardIndex,
+    shardCount,
+    gameStart,
+    gameStride,
     totalRecords,
     totalRollouts,
-    recordsPerGame: options.games > 0 ? totalRecords / options.games : 0,
-    completionRate: options.games > 0 ? completed / options.games : 0,
+    recordsPerGame: gamesPlayed > 0 ? totalRecords / gamesPlayed : 0,
+    completionRate: gamesPlayed > 0 ? completed / gamesPlayed : 0,
     elapsedSeconds,
-    gamesPerSecond: elapsedSeconds > 0 ? options.games / elapsedSeconds : 0,
+    gamesPerSecond: elapsedSeconds > 0 ? gamesPlayed / elapsedSeconds : 0,
     rolloutsPerSecond: elapsedSeconds > 0 ? totalRollouts / elapsedSeconds : 0,
+    counters,
+    distributions,
   };
 
   writeFileSync(
     metadataPath,
     JSON.stringify(
       {
+        schemaVersion: "lorcana-rollout-dataset-v2",
         seedPrefix: options.seedPrefix,
         deckIds: options.decks.map((deck) => deck.id),
         candidatesPerDecision,
@@ -394,6 +712,57 @@ export function generateRolloutLabeledDataset(
     ),
     "utf8",
   );
+  writeFileSync(`${metadataPath}.report.md`, renderRolloutDatasetReport(result), "utf8");
 
   return result;
+}
+
+/** Human-readable shard report: is this shard's data useful before training? */
+export function renderRolloutDatasetReport(result: GenerateRolloutDatasetResult): string {
+  const c = result.counters;
+  const d = result.distributions;
+  const lines: string[] = [];
+  lines.push(`# Rollout dataset shard ${result.shardIndex}/${result.shardCount}`);
+  lines.push("");
+  lines.push(`- Teacher: ${result.teacherId}`);
+  lines.push(`- Games: ${result.gamesPlayed} (indexes ${result.gameIndexes.join(", ")})`);
+  lines.push(`- gameStart=${result.gameStart} gameStride=${result.gameStride}`);
+  lines.push(`- Records: **${result.totalRecords}** (${result.recordsPerGame.toFixed(2)}/game)`);
+  lines.push(`- Rollouts: ${result.totalRollouts} (${result.rolloutsPerSecond.toFixed(2)}/s)`);
+  lines.push(`- Completion rate: ${(result.completionRate * 100).toFixed(0)}%`);
+  lines.push("");
+  lines.push("## Forced-candidate correctness");
+  lines.push(`- attempted ${c.forcedCandidateAttempted}, selected ${c.forcedCandidateSelected}`);
+  lines.push(
+    `- missing ${c.forcedCandidateMissing}, mismatch ${c.forcedCandidateMismatch}, ` +
+      `executionFailed ${c.forcedCandidateExecutionFailed}, blocked ${c.forcedCandidateBlocked}`,
+  );
+  const integrity =
+    c.forcedCandidateMissing + c.forcedCandidateMismatch + c.forcedCandidateExecutionFailed;
+  lines.push(`- **forced-action integrity: ${integrity === 0 ? "CLEAN" : "DEGRADED"}**`);
+  lines.push("");
+  lines.push("## Rollout endings");
+  lines.push(
+    `- completed ${c.rolloutCompleted}, noWinner ${c.rolloutNoWinner}, ` +
+      `blocked ${c.rolloutBlocked}, repeatedStateStop ${c.rolloutRepeatedStateStop}`,
+  );
+  lines.push("");
+  lines.push("## Label quality");
+  lines.push(
+    `- sampled ${c.eligibleDecisions} eligible / ${c.sampledDecisions} drawn; ` +
+      `emitted ${c.emittedRecords}; noContrast ${c.noContrastDecisions}`,
+  );
+  lines.push(
+    `- skipped: singleCandidate ${c.skippedSingleCandidateDecisions}, noTrace ${c.skippedNoTrace}, ` +
+      `noActor ${c.skippedNoActor}, forcedMissing ${c.skippedForcedCandidateMissing}, ` +
+      `forcedFailed ${c.skippedForcedCandidateFailed}`,
+  );
+  lines.push(`- avg candidates/decision: ${d.averageCandidatesPerDecision.toFixed(2)}`);
+  lines.push(`- value dist (candidate): ${JSON.stringify(d.valueDistributionByCandidate)}`);
+  lines.push(`- advantage dist: ${JSON.stringify(d.advantageDistribution)}`);
+  lines.push(`- selected family dist: ${JSON.stringify(d.selectedFamilyDistribution)}`);
+  lines.push(`- records by seat: ${JSON.stringify(d.recordsByActorSeat)}`);
+  lines.push(`- records by turn bucket: ${JSON.stringify(d.recordsByTurnNumberBucket)}`);
+  lines.push("");
+  return lines.join("\n");
 }

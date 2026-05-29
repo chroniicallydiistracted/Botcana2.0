@@ -137,4 +137,18 @@ describe("createLinearCandidatePolicyStrategy", () => {
     });
     expect(policy.informationPolicy).toBe("fair");
   });
+
+  it("only re-ranks — never invents, drops, or duplicates a candidate", () => {
+    // Even with extreme weights, the output must be a permutation of the base candidate set.
+    const policy = createLinearCandidatePolicyStrategy({
+      baseStrategy: baseStrategyReturning([...base]),
+      weights: { bias: 5, features: { "family:quest": 999, "family:challenge": -999 } },
+      baseRankWeight: 3,
+    });
+    const ordered = policy.summarizeCandidates(emptyContext, noCandidates);
+    const baseKeys = base.map((s) => s.stableKey).sort();
+    const outKeys = ordered.map((s) => s.stableKey).sort();
+    expect(outKeys).toEqual(baseKeys); // same set, no additions/removals
+    expect(ordered.length).toBe(base.length); // no duplicates
+  });
 });

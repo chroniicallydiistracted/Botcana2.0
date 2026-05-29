@@ -119,6 +119,51 @@ describe("Phase 1 — balanced evaluation smoke", () => {
   }, 120_000);
 });
 
+describe("Phase 1.5 hardening — diagnostic-regression gate", () => {
+  const mirror = createLinearPolicyStrategyFromWeightsFile({
+    baseStrategy: deckAwareLoreRaceAutomatedActionStrategy,
+    weightsFile: parseLinearPolicyWeightsFile({ features: {}, baseRankWeight: 1 }),
+    name: "linear-policy-mirror",
+  });
+  const runWith = (diagnostics: Parameters<typeof runBalancedEvaluation>[0]["diagnostics"]) =>
+    runBalancedEvaluation({
+      learned: { id: mirror.name, strategy: mirror },
+      champion: { id: "deck-aware-lore-race", strategy: deckAwareLoreRaceAutomatedActionStrategy },
+      decks,
+      repeatsPerCell: 1,
+      seedPrefix: "phase1-test-diag",
+      artifactRoot: join(ROOT, "diag-artifacts"),
+      winRateGate: 0, // isolate the diagnostic gate from the win-rate gate
+      minGamesGate: 1,
+      ...(diagnostics ? { diagnostics } : {}),
+    });
+
+  it("does not enforce diagnostics in 'off' mode (smoke)", () => {
+    const report = runWith({ mode: "off" });
+    expect(report.gate.diagnosticsChecked).toBe(false);
+    expect(report.gate.diagnosticsPass).toBe(true);
+    expect(report.gate.pass).toBe(true); // win-rate gate is 0 and no diagnostics enforced
+  }, 120_000);
+
+  it("FAILS the gate on a diagnostic regression (absolute thresholds exceeded)", () => {
+    const report = runWith({
+      mode: "absolute",
+      minCompletionRate: 0,
+      absolute: {
+        validationRejectsPerGame: 0, // any validation reject is a "regression" here
+        fallbackPassTurnPerGame: 0,
+        unsupportedSkipsPerGame: 0,
+        fallbackConcedePerGame: 0,
+      },
+    });
+    expect(report.gate.diagnosticsChecked).toBe(true);
+    // Real games produce validation rejects / passTurn fallbacks, so the impossible ceilings trip.
+    expect(report.gate.diagnosticsPass).toBe(false);
+    expect(report.gate.pass).toBe(false);
+    expect(report.gate.reasons.some((r) => r.includes("diagnostic regression"))).toBe(true);
+  }, 120_000);
+});
+
 describe("Phase 1 — train_policy.py smoke (skipped if python3/numpy missing)", () => {
   it("trains weights.json + metrics.json from synthetic records", () => {
     const probe = Bun.spawnSync(["python3", "-c", "import numpy"]);
@@ -171,6 +216,7 @@ describe("Phase 1 — train_policy.py smoke (skipped if python3/numpy missing)",
       "30",
       "--val-fraction",
       "0",
+      "--allow-small-data", // synthetic 2-record smoke is below the default --min-records gate
     ]);
     expect(run.exitCode).toBe(0);
     expect(existsSync(weightsPath)).toBe(true);

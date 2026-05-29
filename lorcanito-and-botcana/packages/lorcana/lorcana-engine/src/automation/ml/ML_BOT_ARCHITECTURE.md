@@ -247,6 +247,37 @@ Why this is fastest *and* strongest while preserving parity:
   `ai-strategy/strategy-suite.ts` (`createStrategyMatchEngine` export),
   `ai-strategy/ml-datagen-cli.ts` (`EPSILON`). Artifacts: `.artifacts/ml-p15/`.
 
+**Phase 1.5b — Pre-Phase-3 hardening (completed). Rollout data is now trustworthy to scale.**
+- **Forced-candidate correctness (was the critical bug):** the forced first action of each
+  rollout previously used `ROLLOUT_SEARCH_CAPS` while candidates came from `MAIN_SEARCH_CAPS`
+  enumeration, and `createForcingStrategy` silently fell back to baseline order when the key
+  was absent — so a missing/mismatched candidate could be valued as a *different* move. Now the
+  forced action uses `MAIN_SEARCH_CAPS` (matching the candidate set) and is **verified via the
+  traceSink** (present + executed + `selectedCandidate.stableKey === forced`). Candidates that
+  are missing/blocked/failed/mismatched are counted and dropped, never valued. Smoke proof
+  (4 games): attempted 44 / selected 44 / **missing 0 / mismatch 0 / failed 0 → integrity
+  CLEAN**.
+- **Snapshot/restore:** uses the typed `LorcanaServerAuthoritativeSnapshot` +
+  `loadLorcanaServerAuthoritativeSnapshot` (no `as never`); each candidate restores a private
+  `structuredClone`, so no cross-candidate leakage and `ctx.random` determinism holds. Proven
+  by a same-seed test asserting identical per-candidate values run-to-run.
+- **Diagnostics:** metadata now carries forced-candidate + rollout-end counters and label-quality
+  distributions (value/advantage/family/seat/turn-bucket), plus a `*.report.md` shard report and
+  a per-decision `*.diag.jsonl` sidecar.
+- **Evaluation gate hardened:** adds completion-rate and **diagnostic-regression** gates
+  (`mode: off|absolute|baseline`; `--strict-diagnostics`, `--diagnostic-baseline`). Official
+  promotion now requires ≥55% / ≥200 balanced games / no deadlock / completion floor / no
+  material diagnostic regression vs a baseline-mirror control. Proven by a test that the gate
+  FAILS on an injected diagnostic regression.
+- **Sharding (Phase-3 prep, not workers):** `gameStart`/`gameStride` (or `SHARD_INDEX`/
+  `SHARD_COUNT`) over a shared global game schedule → non-overlapping match IDs, union == serial
+  schedule, identical seeds. Proven by a shard-split test.
+- **Trainer:** multi-shard `--data`, schema validation, `--min-records` gate + `--allow-small-data`,
+  selected-family distribution in metrics.
+- **Proof:** engine ML 19 + automation 82 + sim ml-rollout 5 + ml-phase1 6 + ml-strategy-smoke 3
+  all pass; engine `tsc` 0 errors; svelte-check clean for ML files.
+- **Phase 3 readiness: GO.** Parallel rollout workers are now safe to build.
+
 **Phase 2 — Neural policy/value + ONNX inference**
 - Board encoder off `LorcanaProjectedBoardView` (Finding 4) → per-candidate MLP scorer +
   shared value head. Export ONNX; add `ml/onnx-candidate-policy.ts` implementing

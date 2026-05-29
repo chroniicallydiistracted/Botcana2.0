@@ -29,6 +29,40 @@ export interface EvalStrategySpec {
   strategy: AutomatedActionStrategy;
 }
 
+/** Per-game diagnostic rates used as a regression baseline (e.g. from a baseline-mirror run). */
+export interface DiagnosticRates {
+  completionRate: number;
+  deadlockRate: number;
+  fallbackPassTurnPerGame: number;
+  fallbackConcedePerGame: number;
+  validationRejectsPerGame: number;
+  unsupportedSkipsPerGame: number;
+}
+
+export type DiagnosticGateMode = "off" | "absolute" | "baseline";
+
+export interface DiagnosticGateConfig {
+  /** off = smoke (not enforced), absolute = fixed thresholds, baseline = compare to a control. */
+  mode?: DiagnosticGateMode;
+  /** Required when mode === "baseline": the control's per-game diagnostic rates. */
+  baseline?: DiagnosticRates;
+  /** Minimum acceptable completion rate (absolute floor in both absolute/baseline modes). */
+  minCompletionRate?: number;
+  /** Allowed completion-rate drop vs baseline (baseline mode). */
+  completionTolerance?: number;
+  /** Multiplicative tolerance on per-game diagnostic rates vs baseline (e.g. 0.25 = +25%). */
+  rateTolerance?: number;
+  /** Additive per-game slack so tiny absolute counts don't trip the multiplicative test. */
+  rateSlackPerGame?: number;
+  /** Absolute per-game ceilings used in absolute mode. */
+  absolute?: Partial<{
+    fallbackConcedePerGame: number;
+    fallbackPassTurnPerGame: number;
+    validationRejectsPerGame: number;
+    unsupportedSkipsPerGame: number;
+  }>;
+}
+
 export interface RunBalancedEvaluationOptions {
   learned: EvalStrategySpec;
   champion: EvalStrategySpec;
@@ -42,6 +76,8 @@ export interface RunBalancedEvaluationOptions {
   turnLimit?: number;
   winRateGate?: number;
   minGamesGate?: number;
+  /** Diagnostic-regression gate (off by default for cheap smoke runs). */
+  diagnostics?: DiagnosticGateConfig;
   outputJsonPath?: string;
   outputMarkdownPath?: string;
   /** Optional progress callback (gameIndex, totalGames). */
@@ -95,16 +131,30 @@ export interface BalancedEvaluationReport {
     totalDiagnostics: number;
   };
   speed: { elapsedSeconds: number; gamesPerSecond: number; secondsPerGame: number };
+  /** Learned policy's own per-game diagnostic rates (publishable as a future baseline). */
+  diagnosticRates: DiagnosticRates;
   gate: {
     winRateGate: number;
     minGamesGate: number;
     winRatePass: boolean;
     minGamesPass: boolean;
     noDeadlockPass: boolean;
+    completionPass: boolean;
+    diagnosticsMode: DiagnosticGateMode;
+    diagnosticsChecked: boolean;
+    diagnosticsPass: boolean;
+    diagnosticComparison?: Record<
+      string,
+      { learned: number; baseline?: number; limit: number; pass: boolean }
+    >;
     pass: boolean;
     reasons: string[];
   };
   games: BalancedEvaluationGameResult[];
+}
+
+export function extractDiagnosticRates(report: BalancedEvaluationReport): DiagnosticRates {
+  return report.diagnosticRates;
 }
 
 function buildBalancedSchedule(
@@ -264,9 +314,71 @@ export function runBalancedEvaluation(
   const elapsedSeconds = (performance.now() - start) / 1000;
   const learnedWinRate = totalGames > 0 ? learnedWins / totalGames : 0;
 
+  const perGame = (total: number): number => (totalGames > 0 ? total / totalGames : 0);
+  const diagnosticRates: DiagnosticRates = {
+    completionRate: totalGames > 0 ? completed / totalGames : 0,
+    deadlockRate: totalGames > 0 ? deadlocks / totalGames : 0,
+    fallbackPassTurnPerGame: perGame(fallbackPassTurn),
+    fallbackConcedePerGame: perGame(fallbackConcede),
+    validationRejectsPerGame: perGame(validationRejects),
+    unsupportedSkipsPerGame: perGame(unsupportedSkips),
+  };
+
+  const diagConfig = options.diagnostics ?? {};
+  const diagnosticsMode: DiagnosticGateMode = diagConfig.mode ?? "off";
+  const minCompletionRate = diagConfig.minCompletionRate ?? 0.98;
+  const completionTolerance = diagConfig.completionTolerance ?? 0.02;
+  const rateTolerance = diagConfig.rateTolerance ?? 0.25;
+  const rateSlack = diagConfig.rateSlackPerGame ?? 0.5;
+
   const winRatePass = learnedWinRate >= winRateGate;
   const minGamesPass = totalGames >= minGamesGate;
   const noDeadlockPass = deadlocks === 0;
+
+  // Completion gate: absolute floor, and (baseline mode) no material drop vs control.
+  const completionFloor =
+    diagnosticsMode === "baseline" && diagConfig.baseline
+      ? Math.min(minCompletionRate, diagConfig.baseline.completionRate - completionTolerance)
+      : minCompletionRate;
+  const completionPass =
+    diagnosticsMode === "off" ? true : diagnosticRates.completionRate >= completionFloor;
+
+  // Diagnostic-regression comparison (per-game rates vs baseline or absolute ceilings).
+  const diagnosticComparison: Record<
+    string,
+    { learned: number; baseline?: number; limit: number; pass: boolean }
+  > = {};
+  let diagnosticsPass = true;
+  if (diagnosticsMode !== "off") {
+    const checks: Array<{ key: keyof DiagnosticRates; absoluteDefault: number }> = [
+      { key: "fallbackConcedePerGame", absoluteDefault: 0.05 },
+      { key: "fallbackPassTurnPerGame", absoluteDefault: 30 },
+      { key: "validationRejectsPerGame", absoluteDefault: 40 },
+      { key: "unsupportedSkipsPerGame", absoluteDefault: 1 },
+    ];
+    for (const { key, absoluteDefault } of checks) {
+      const learnedValue = diagnosticRates[key];
+      let limit: number;
+      let baselineValue: number | undefined;
+      if (diagnosticsMode === "baseline" && diagConfig.baseline) {
+        baselineValue = diagConfig.baseline[key];
+        limit = baselineValue * (1 + rateTolerance) + rateSlack;
+      } else {
+        const absKey = key as keyof NonNullable<DiagnosticGateConfig["absolute"]>;
+        limit = diagConfig.absolute?.[absKey] ?? absoluteDefault;
+      }
+      const pass = learnedValue <= limit;
+      diagnosticComparison[key] = {
+        learned: learnedValue,
+        ...(baselineValue !== undefined ? { baseline: baselineValue } : {}),
+        limit,
+        pass,
+      };
+      if (!pass) diagnosticsPass = false;
+    }
+  }
+  const diagnosticsChecked = diagnosticsMode !== "off";
+
   const reasons: string[] = [];
   if (!winRatePass)
     reasons.push(
@@ -274,7 +386,24 @@ export function runBalancedEvaluation(
     );
   if (!minGamesPass) reasons.push(`games ${totalGames} < required ${minGamesGate}`);
   if (!noDeadlockPass) reasons.push(`${deadlocks} deadlocked game(s) detected`);
-  if (reasons.length === 0) reasons.push("all Phase-1 gate conditions satisfied");
+  if (!completionPass)
+    reasons.push(
+      `completion ${(diagnosticRates.completionRate * 100).toFixed(1)}% < floor ${(completionFloor * 100).toFixed(1)}%`,
+    );
+  if (diagnosticsChecked && !diagnosticsPass) {
+    for (const [key, cmp] of Object.entries(diagnosticComparison)) {
+      if (!cmp.pass) {
+        reasons.push(
+          `diagnostic regression ${key}: ${cmp.learned.toFixed(2)}/game > limit ${cmp.limit.toFixed(2)}` +
+            (cmp.baseline !== undefined ? ` (baseline ${cmp.baseline.toFixed(2)})` : ""),
+        );
+      }
+    }
+  }
+  if (reasons.length === 0) reasons.push("all gate conditions satisfied");
+
+  const gatePass =
+    winRatePass && minGamesPass && noDeadlockPass && completionPass && diagnosticsPass;
 
   const fixtureBreakdown: BalancedEvaluationReport["fixtureBreakdown"] = {};
   for (const [deckId, record] of Object.entries(fixture)) {
@@ -324,13 +453,19 @@ export function runBalancedEvaluation(
       gamesPerSecond: elapsedSeconds > 0 ? totalGames / elapsedSeconds : 0,
       secondsPerGame: totalGames > 0 ? elapsedSeconds / totalGames : 0,
     },
+    diagnosticRates,
     gate: {
       winRateGate,
       minGamesGate,
       winRatePass,
       minGamesPass,
       noDeadlockPass,
-      pass: winRatePass && minGamesPass && noDeadlockPass,
+      completionPass,
+      diagnosticsMode,
+      diagnosticsChecked,
+      diagnosticsPass,
+      ...(diagnosticsChecked ? { diagnosticComparison } : {}),
+      pass: gatePass,
       reasons,
     },
     games,
@@ -387,10 +522,24 @@ export function renderEvaluationMarkdown(report: BalancedEvaluationReport): stri
   lines.push("## Speed");
   lines.push(`- ${report.speed.secondsPerGame.toFixed(2)} s/game, ${report.speed.gamesPerSecond.toFixed(3)} games/s, ${report.speed.elapsedSeconds.toFixed(1)}s total`);
   lines.push("");
-  lines.push("## Phase 1 go/no-go gate");
+  lines.push("## Promotion gate");
   lines.push(`- Win-rate gate (≥ ${pct(report.gate.winRateGate)}): ${report.gate.winRatePass ? "PASS" : "FAIL"}`);
   lines.push(`- Min-games gate (≥ ${report.gate.minGamesGate}): ${report.gate.minGamesPass ? "PASS" : "FAIL"}`);
   lines.push(`- No-deadlock gate: ${report.gate.noDeadlockPass ? "PASS" : "FAIL"}`);
+  lines.push(`- Completion gate: ${report.gate.completionPass ? "PASS" : "FAIL"}`);
+  lines.push(
+    `- Diagnostic-regression gate (mode=${report.gate.diagnosticsMode}): ` +
+      (report.gate.diagnosticsChecked ? (report.gate.diagnosticsPass ? "PASS" : "FAIL") : "not enforced"),
+  );
+  if (report.gate.diagnosticComparison) {
+    for (const [key, cmp] of Object.entries(report.gate.diagnosticComparison)) {
+      lines.push(
+        `  - ${key}: learned ${cmp.learned.toFixed(2)}/game vs limit ${cmp.limit.toFixed(2)}` +
+          (cmp.baseline !== undefined ? ` (baseline ${cmp.baseline.toFixed(2)})` : "") +
+          ` → ${cmp.pass ? "ok" : "REGRESSION"}`,
+      );
+    }
+  }
   lines.push(`- **Overall: ${report.gate.pass ? "PASS — promote" : "FAIL — do not promote"}**`);
   lines.push(`- Reasons: ${report.gate.reasons.join("; ")}`);
   lines.push("");
